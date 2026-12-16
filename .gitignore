@@ -1,0 +1,9 @@
+target/
+site/
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+hs_err_pid*.log

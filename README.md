@@ -1,0 +1,200 @@
+# Certificado Digital — plugin do NexusMod
+
+Plugin PF4J do NexusMod para seleção e uso de certificados digitais A1/A3,
+gerenciamento de drivers PKCS#11 e assinatura/validação digital CMS/PKCS#7.
+
+- `plugin.id`: `certificado-digital`
+- `plugin.version`: `1.0.0`
+- Java 25
+- API do host: `com.dsg.nexusmod:nexusmod-api:1.0.0`
+
+## Funcionalidades
+
+- **Configuração de dispositivos/certificados**
+  - descoberta e cadastro manual de bibliotecas PKCS#11 para tokens A3,
+    com driver padrão configurável;
+  - importação de múltiplos arquivos A1 (PKCS#12/PFX e JKS) para diretório
+    gerenciado em `${app.home}/certificado-digital/a1/`;
+  - senha do A1 e PIN do token A3 solicitados somente em diálogo modal no
+    momento do uso; nunca são persistidos em configurações, banco, arquivos
+    ou logs;
+  - suporte a `Windows-MY` (SunMSCAPI) quando executado no Windows.
+- **Tela "Certificado Digital"** no menu do host, com abas:
+  - **Dispositivos/Certificados**: cartão do certificado selecionado, lista de
+    A1 importados e lista de drivers PKCS#11;
+  - **Assinar arquivo**: assinatura anexada (`.p7m`), destacada (`.p7s`) ou
+    ambas, com algoritmo/inclusão de cadeia/bloqueio de certificado vencido,
+    exibição do JSON de retorno e gravação dos arquivos;
+  - **Validar assinatura**: validação de `.p7m` ou de arquivo original `.p7s`,
+    com opcional validação de cadeia por truststore.
+- **Configurações globais**: seção "Certificado Digital" contribuída via
+  `SettingsContributor`, persistida no namespace `certificado-digital` pelo
+  `SettingsService` do host.
+- **API pública** para outros plugins: `com.dsg.nexusmod.certificado.api`.
+- **Persistência dinâmica** de drivers e A1 em SQLite via `UnitOfWork`.
+
+## Instalação
+
+O build gera um JAR único e sombreado com BouncyCastle:
+
+```bash
+mvn -B clean package
+# target/plugin-certificado-digital-1.0.0.jar
+```
+
+Instale o JAR em **Configurações → Plugins** do NexusMod ou publique-o no
+catálogo GitHub Pages do host (ver [Publicação](#publicação)). O JAR não inclui
+classes do host (`nexusmod-api`/PF4J) nem provedores/serviços globais do
+BouncyCastle.
+
+## Uso
+
+1. Abra **Certificado Digital** no menu do NexusMod.
+2. Na aba **Dispositivos/Certificados**:
+   - importe arquivos A1 (`.p12`, `.pfx`, `.jks`) e selecione um deles com a
+     senha;
+   - descubra bibliotecas PKCS#11, cadastre/remova caminhos, defina o driver
+     padrão e selecione um certificado do token com o PIN;
+   - no Windows, use "Usar Windows-MY" para certificados do repositório do
+     sistema.
+3. Na aba **Assinar arquivo**, escolha o arquivo, o certificado já selecionado
+   e os formatos (anexada/destacada). As assinaturas são gravadas na pasta de
+   destino escolhida (ou ao lado do arquivo) e o JSON de retorno é exibido e
+   pode ser salvo.
+4. Na aba **Validar assinatura**, escolha assinatura anexada (`.p7m`) ou
+   destacada (arquivo original + `.p7s`) e valide.
+
+### Formatos e JSON
+
+- **Anexada**: CMS/PKCS#7 com conteúdo encapsulado (`CMSSignedDataGenerator.generate(msg, true)`), extensão `.p7m`.
+- **Destacada**: CMS/PKCS#7 sem conteúdo (`generate(msg, false)`), extensão `.p7s`.
+- O JSON de assinatura contém metadados do arquivo (nome, tamanho, modificação,
+  SHA-256 e SHA-512), dados do certificado/signatário (inclusive CPF/CNPJ
+  ICP-Brasil quando presentes) e cada assinatura gerada (formato, tipo,
+  algoritmo, arquivo, tamanho, SHA-256, inclusão de cadeia, base64 e caminho
+  quando salvo).
+- O JSON de validação contém `valido`, `tipo`, metadados do arquivo, dados de
+  cada assinatura (`assinaturaValida`, `conteudoCorresponde`, `assinadoEm`,
+  `certificadoValidoNaAssinatura`, `certificadoValidoAgora`,
+  `cadeiaConfiavel`, certificado e `erros`).
+- A verificação de confiança da cadeia só é executada quando
+  `validacao.truststore` está preenchida (`null` = apenas verificação
+  criptográfica/hashes/validade).
+
+## Configurações globais
+
+Namespace: `certificado-digital`. Campos contribuídos pelo plugin:
+
+| Chave | Tipo | Padrão | Finalidade |
+| --- | --- | --- | --- |
+| `a3.descobertaAutomatica` | BOOLEAN | `true` | Detecta bibliotecas PKCS#11 conhecidas ao abrir a tela |
+| `a3.usarWindowsStore` | BOOLEAN | `true` | No Windows, disponibiliza `Windows-MY` (SunMSCAPI) |
+| `pkcs11.libraryPadrao` | TEXT | vazio | Caminho preferido de biblioteca PKCS#11 (sobrepõe o padrão do banco) |
+| `pkcs11.slotListIndex` | TEXT | `0` | Índice de slot no arquivo PKCS#11 |
+| `pkcs11.slot` | TEXT | vazio | ID explícito de slot; quando preenchido prevalece sobre `slotListIndex` |
+| `assinatura.algoritmo` | TEXT | `SHA256withRSA` | Algoritmo de assinatura CMS |
+| `assinatura.incluirCadeia` | BOOLEAN | `true` | Inclui a cadeia do certificado no CMS |
+| `assinatura.bloquearCertificadoVencido` | BOOLEAN | `true` | Impede assinar com certificado fora da validade |
+| `assinatura.gerarAnexada` | BOOLEAN | `true` | Gera assinatura anexada (`.p7m`) por padrão |
+| `assinatura.gerarDestacada` | BOOLEAN | `true` | Gera assinatura destacada (`.p7s`) por padrão |
+| `json.incluirAssinaturaBase64` | BOOLEAN | `true` | Inclui bytes da assinatura em base64 no JSON |
+| `validacao.truststore` | TEXT | vazio | Caminho opcional de truststore (senha vazia) para validar cadeia |
+
+## Drivers PKCS#11 e dados
+
+- Drivers, arquivos A1 e metadados ficam no SQLite do host via `UnitOfWork`
+  nas tabelas `certificado_driver`, `certificado_a1` e `certificado_meta`.
+- Arquivos A1 são copiados para `${app.home}/certificado-digital/a1/` com nome
+  único e permissões restritas; a remoção apaga o arquivo gerenciado.
+- Configurações PKCS#11 são gravadas em
+  `${app.home}/certificado-digital/pkcs11/pkcs11-<driver>.cfg` e removidas ao
+  remover o driver ou descarregar o plugin.
+- A importação legada de `${app.home}/config/drivers_carregados.properties` é
+  feita uma única vez (controlada em `certificado_meta`).
+- Referência dos atributos SunPKCS11: [docs/pkcs11.md](docs/pkcs11.md).
+
+## API para outros plugins
+
+Consumidores devem declarar no descritor:
+
+```properties
+plugin.dependencies=certificado-digital@>=1.0.0
+```
+
+E obter a API em tempo de execução:
+
+```java
+CertificadoDigitalApi api = CertificadoDigitalApiProvider.get()
+        .orElseThrow(() -> new IllegalStateException("Plugin Certificado Digital não carregado"));
+
+ResultadoAssinatura resultado = api.assinar(
+        bytesDoArquivo,
+        OpcoesAssinatura.builder("a1:3")
+                .nomeArquivo("contrato.pdf")
+                .gerarAnexada(true)
+                .gerarDestacada(true)
+                .build(),
+        solicitacao -> promptSenha(solicitacao.mensagem()));
+
+ResultadoValidacao validacao = api.validar(bytesDoArquivo, bytesP7s, TipoAssinatura.DETACHED);
+```
+
+- Identificadores aceitos: `a1:<id>`, `a3:<id-do-driver>` e `windows-my`.
+- `listarCertificadosRegistrados()` lista A1 importados, drivers A3 e o
+  repositório Windows (quando aplicável).
+- `ProvedorCredenciais` recebe a solicitação e devolve `char[]`; o array é
+  limpo pelo plugin após o uso. Nenhum `KeyStore`, `PrivateKey`, PIN/senha ou
+  tipo do BouncyCastle é exposto na API.
+- A instância é registrada no carregamento do plugin (extensão
+  `ScreenProvider` inicializada pelo host) e removida no descarte/unload.
+
+## Segurança e ciclo de vida
+
+- Sem campos estáticos de telas/controllers/serviços; o grafo de dependências
+  (`CertificadoContext`) é criado no carregamento e fechado no descarte.
+- Providers PKCS#11 registrados em `Security` são removidos ao fechar a sessão
+  do token/descarregar o plugin.
+- Senhas/PINs usam `char[]` temporário e são limpos em `finally`.
+- Operações de criptografia/IO rodam em `SwingWorker`; `@OnHide`/`@OnDispose`
+  cancelam tarefas pendentes.
+- Nenhum `printStackTrace`; erros são logados via SLF4J sem segredos.
+
+## Desenvolvimento
+
+```bash
+mvn -B test      # 37 testes JUnit 5 (headless)
+mvn -B package   # JAR sombreado único com BouncyCastle 1.82
+```
+
+Estrutura principal:
+
+```text
+src/main/java/com/dsg/nexusmod/certificado/
+├── CertificadoActivator.java
+├── CertificadoContext.java
+├── extension/     ScreenProvider e SettingsContributor
+├── settings/      CertificadoSettings
+├── certificado/   A1/A3/Windows-MY, Certificado, A1Service, CertificadoManager
+├── driver/        DriverRepository, DriverService, DriverDiscovery, Pkcs11ConfigWriter
+├── assinatura/    AssinaturaService e ValidacaoService
+├── api/           contrato público e DTOs sem BouncyCastle/KeyStore
+├── json/          JsonWriter
+└── ui/            controller, painéis Swing e diálogo de PIN
+docs/pkcs11.md     referência SunPKCS11
+scripts/gerar-site.py e .github/workflows/publicar-pages.yml
+```
+
+### Publicação
+
+Copie/ajuste `src/main/resources/plugin.properties` e publique por tag SemVer:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+O workflow `publicar-pages.yml` valida `plugin.version`, executa
+`mvn -B -DskipTests package`, gera `site/` (`index.html`, `plugin.xml`,
+`SHA256SUMS.txt`, `releases/certificado-digital-1.0.0.jar`) e publica no GitHub
+Pages. Registre `certificado-digital` no catálogo central do NexusMod apontando
+para `https://girotodenis.github.io/certificado-digital/`.

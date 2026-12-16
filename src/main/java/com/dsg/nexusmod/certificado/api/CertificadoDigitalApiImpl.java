@@ -1,0 +1,162 @@
+package com.dsg.nexusmod.certificado.api;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.dsg.nexusmod.certificado.assinatura.ResultadoOperacaoAssinatura;
+import com.dsg.nexusmod.certificado.assinatura.ValidacaoService;
+import com.dsg.nexusmod.certificado.certificado.A1Service;
+import com.dsg.nexusmod.certificado.certificado.CertificadoException;
+import com.dsg.nexusmod.certificado.certificado.CertificadoManager;
+import com.dsg.nexusmod.certificado.certificado.SelecaoCertificado;
+import com.dsg.nexusmod.certificado.driver.A1Registro;
+import com.dsg.nexusmod.certificado.driver.DriverA3;
+import com.dsg.nexusmod.certificado.driver.DriverService;
+import com.dsg.nexusmod.certificado.settings.CertificadoSettings;
+import com.dsg.nexusmod.certificado.util.Hashes;
+
+/**
+ * Implementação pública da API do plugin. Nunca expõe KeyStore, PrivateKey,
+ * PIN/senha ou classes do BouncyCastle.
+ */
+public class CertificadoDigitalApiImpl implements CertificadoDigitalApi {
+
+	private static final Logger log = LoggerFactory.getLogger(CertificadoDigitalApiImpl.class);
+
+	private final CertificadoManager manager;
+	private final A1Service a1Service;
+	private final DriverService driverService;
+	private final CertificadoSettings settings;
+	private final ValidacaoService validacaoService;
+
+	public CertificadoDigitalApiImpl(CertificadoManager manager, A1Service a1Service, DriverService driverService,
+			CertificadoSettings settings, ValidacaoService validacaoService) {
+		this.manager = manager;
+		this.a1Service = a1Service;
+		this.driverService = driverService;
+		this.settings = settings;
+		this.validacaoService = validacaoService;
+	}
+
+	@Override
+	public ResultadoAssinatura assinar(byte[] conteudo, OpcoesAssinatura opcoes, ProvedorCredenciais credenciais) {
+		String geradoEm = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
+		String nomeArquivo = opcoes == null ? null : opcoes.nomeArquivo();
+		ArquivoInfo arquivoInfo = conteudo == null ? null : Hashes.arquivoInfo(conteudo, nomeArquivo, null);
+		if (conteudo == null) {
+			return ResultadoAssinatura.erro(geradoEm, arquivoInfo, "Conteúdo a assinar não informado.");
+		}
+		if (opcoes == null || opcoes.certificadoId() == null || opcoes.certificadoId().isBlank()) {
+			return ResultadoAssinatura.erro(geradoEm, arquivoInfo, "Identificador do certificado não informado.");
+		}
+		try {
+			SelecaoCertificado selecao = resolverSelecao(opcoes, credenciais);
+			char[] credencial = solicitarCredencial(selecao, credenciais);
+			if (precisaCredencial(selecao) && credencial == null) {
+				return ResultadoAssinatura.erro(geradoEm, arquivoInfo,
+						"Operação cancelada: senha/PIN não informado.");
+			}
+			ResultadoOperacaoAssinatura operacao = manager.assinar(selecao, credencial, conteudo,
+					nomeArquivo, null, opcoes);
+			return operacao.resultado();
+		} catch (CertificadoException e) {
+			log.warn("Falha ao assinar pela API: {}", e.getMessage());
+			return ResultadoAssinatura.erro(geradoEm, arquivoInfo, e.getMessage());
+		} catch (RuntimeException e) {
+			log.error("Erro inesperado ao assinar pela API", e);
+			return ResultadoAssinatura.erro(geradoEm, arquivoInfo, "Falha inesperada ao assinar o conteúdo.");
+		}
+	}
+
+	@Override
+	public ResultadoValidacao validar(byte[] conteudo, byte[] assinatura, TipoAssinatura tipo) {
+		try {
+			return validacaoService.validar(conteudo, assinatura, tipo);
+		} catch (CertificadoException e) {
+			log.warn("Falha ao validar pela API: {}", e.getMessage());
+			return ResultadoValidacao.erro(tipo == null ? null : tipo.name(), null, e.getMessage());
+		} catch (RuntimeException e) {
+			log.error("Erro inesperado ao validar pela API", e);
+			return ResultadoValidacao.erro(tipo == null ? null : tipo.name(), null,
+					"Falha inesperada ao validar a assinatura.");
+		}
+	}
+
+	@Override
+	public List<CertificadoRegistrado> listarCertificadosRegistrados() {
+		List<CertificadoRegistrado> resultado = new ArrayList<>();
+		for (A1Registro registro : a1Service.listar()) {
+			resultado.add(new CertificadoRegistrado("a1:" + registro.id(), "A1", registro.nome(),
+					"Arquivo A1 gerenciado (" + registro.tipo() + ")", true));
+		}
+		for (DriverA3 driver : driverService.todos()) {
+			String descricao = driver.libraryPath() + (driver.padrao() ? " (padrão)" : "");
+			resultado.add(new CertificadoRegistrado("a3:" + driver.id(), "A3", driver.nome(), descricao, true));
+		}
+		if (windowsStoreDisponivel()) {
+			resultado.add(new CertificadoRegistrado("windows-my", "A3",
+					"Repositório do Windows (Windows-MY)",
+					"Certificados do repositório pessoal do Microsoft Windows", false));
+		}
+		return List.copyOf(resultado);
+	}
+
+	private boolean windowsStoreDisponivel() {
+		String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+		return settings.isUsarWindowsStore() && os.contains("win");
+	}
+
+	private SelecaoCertificado resolverSelecao(OpcoesAssinatura opcoes, ProvedorCredenciais credenciais) {
+		String id = opcoes.certificadoId().trim();
+		if ("windows-my".equalsIgnoreCase(id)) {
+			return SelecaoCertificado.windowsMy(opcoes.alias(), null);
+		}
+		if (id.startsWith("a1:")) {
+			long a1Id = parseId(id, "a1:");
+			A1Registro registro = a1Service.buscar(a1Id);
+			if (registro == null) {
+				throw new CertificadoException("Certificado A1 não encontrado: " + id);
+			}
+			return SelecaoCertificado.a1(registro, opcoes.alias(), null);
+		}
+		if (id.startsWith("a3:")) {
+			long driverId = parseId(id, "a3:");
+			DriverA3 driver = driverService.buscar(driverId);
+			if (driver == null) {
+				throw new CertificadoException("Driver PKCS#11 não encontrado: " + id);
+			}
+			return SelecaoCertificado.pkcs11(driver, opcoes.alias(), null);
+		}
+		throw new CertificadoException("Identificador de certificado inválido: " + id);
+	}
+
+	private static long parseId(String id, String prefixo) {
+		try {
+			return Long.parseLong(id.substring(prefixo.length()));
+		} catch (NumberFormatException e) {
+			throw new CertificadoException("Identificador de certificado inválido: " + id);
+		}
+	}
+
+	private static boolean precisaCredencial(SelecaoCertificado selecao) {
+		return selecao.origem() == SelecaoCertificado.Origem.A1
+				|| selecao.origem() == SelecaoCertificado.Origem.PKCS11;
+	}
+
+	private static char[] solicitarCredencial(SelecaoCertificado selecao, ProvedorCredenciais credenciais) {
+		if (selecao.origem() == SelecaoCertificado.Origem.WINDOWS_MY || credenciais == null) {
+			return null;
+		}
+		String tipo = selecao.origem() == SelecaoCertificado.Origem.A1 ? "A1" : "A3";
+		String mensagem = tipo.equals("A1")
+				? "Informe a senha do certificado A1 selecionado."
+				: "Informe o PIN do token A3 selecionado.";
+		return credenciais.solicitar(new CredencialSolicitacao(tipo, selecao.rotulo(), mensagem));
+	}
+}
