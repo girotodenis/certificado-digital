@@ -11,6 +11,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -77,6 +78,7 @@ public class SelecaoCertificadoPanel extends JPanel {
 	private final List<A1Registro> registrosA1 = new ArrayList<>();
 	private final List<DriverA3> drivers = new ArrayList<>();
 	private final List<SwingWorker<?, ?>> workers = new CopyOnWriteArrayList<>();
+	private char[] credencialPadraoPendente;
 
 	private final JLabel lblTitular = new JLabel("-");
 	private final JLabel lblEmissor = new JLabel("-");
@@ -85,13 +87,21 @@ public class SelecaoCertificadoPanel extends JPanel {
 	private final JLabel lblPessoa = new JLabel("-");
 	private final JLabel lblSerial = new JLabel("-");
 	private final JLabel lblOrigem = new JLabel("-");
+	private final JLabel lblPadrao = new JLabel("-");
 	private final JLabel status = new JLabel(" ");
+	private final Consumer<SelecaoCertificado> sessaoListener;
 
 	private boolean descobertaInicialFeita;
 
 	public SelecaoCertificadoPanel(CertificadoContext context, SelecaoModel selecaoModel) {
 		this.context = context;
 		this.selecaoModel = selecaoModel;
+		this.sessaoListener = selecao -> SwingUtilities.invokeLater(() -> {
+			if (selecao != null && !Objects.equals(selecao, this.selecaoModel.get())) {
+				this.selecaoModel.set(selecao);
+			}
+			atualizarCartao();
+		});
 		setLayout(new BorderLayout(0, 12));
 
 		add(criarCartao(), BorderLayout.NORTH);
@@ -99,6 +109,8 @@ public class SelecaoCertificadoPanel extends JPanel {
 		add(status, BorderLayout.SOUTH);
 
 		selecaoModel.addListener(selecao -> SwingUtilities.invokeLater(this::atualizarCartao));
+		context.sessaoCertificado().selecaoAtual().ifPresent(selecaoModel::set);
+		context.sessaoCertificado().adicionarListener(sessaoListener);
 		atualizarCartao();
 	}
 
@@ -115,16 +127,20 @@ public class SelecaoCertificadoPanel extends JPanel {
 		adicionarLinha(card, "Pessoa", lblPessoa, linha++);
 		adicionarLinha(card, "Serial", lblSerial, linha++);
 		adicionarLinha(card, "Origem", lblOrigem, linha++);
-		JButton limpar = UiSupport.button("Limpar seleção", () -> {
+		adicionarLinha(card, "Padrão", lblPadrao, linha++);
+		JPanel botoes = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+		botoes.add(UiSupport.button("Definir como padrão", this::definirPadrao));
+		botoes.add(UiSupport.button("Remover padrão", this::removerPadrao));
+		botoes.add(UiSupport.button("Limpar seleção", () -> {
 			selecaoModel.set(null);
 			setStatus("Seleção de certificado removida.");
-		});
+		}));
 		GridBagConstraints gbc = new GridBagConstraints();
 		gbc.gridx = 1;
 		gbc.gridy = linha;
 		gbc.anchor = GridBagConstraints.WEST;
 		gbc.insets = new Insets(6, 8, 0, 0);
-		card.add(limpar, gbc);
+		card.add(botoes, gbc);
 		return card;
 	}
 
@@ -240,6 +256,8 @@ public class SelecaoCertificadoPanel extends JPanel {
 
 	private void atualizarCartao() {
 		SelecaoCertificado selecao = selecaoModel.get();
+		lblPadrao.setText(selecao == null ? "-"
+				: (context.sessaoCertificado().ehPadrao(selecao) ? "Sim" : "Não"));
 		if (selecao == null) {
 			lblTitular.setText("Nenhum certificado selecionado.");
 			lblEmissor.setText("-");
@@ -302,10 +320,7 @@ public class SelecaoCertificadoPanel extends JPanel {
 			setStatus("Selecione um certificado A1 na lista.");
 			return;
 		}
-		if (GraphicsEnvironment.isHeadless()) {
-			return;
-		}
-		char[] senha = PinDialog.solicitarCredencial(this, "Senha do certificado A1",
+		char[] senha = credencialParaAcesso("a1:" + registro.id(), "Senha do certificado A1",
 				"Informe a senha do certificado A1 \"" + registro.nome() + "\":");
 		if (senha == null) {
 			setStatus("Operação cancelada.");
@@ -324,10 +339,7 @@ public class SelecaoCertificadoPanel extends JPanel {
 			setStatus("Selecione um driver PKCS#11 na lista.");
 			return;
 		}
-		if (GraphicsEnvironment.isHeadless()) {
-			return;
-		}
-		char[] pin = PinDialog.solicitarCredencial(this, "PIN do token A3",
+		char[] pin = credencialParaAcesso("a3:" + driver.id(), "PIN do token A3",
 				"Informe o PIN do token A3 usando o driver \"" + driver.nome() + "\":");
 		if (pin == null) {
 			setStatus("Operação cancelada.");
@@ -338,6 +350,17 @@ public class SelecaoCertificadoPanel extends JPanel {
 				lista -> escolherCertificadoListado("Selecionar certificado A3", lista,
 						item -> SelecaoCertificado.pkcs11(driver, item.alias(), item.info()),
 						"Certificado A3 selecionado."));
+	}
+
+	private char[] credencialParaAcesso(String idApi, String titulo, String mensagem) {
+		char[] cache = context.sessaoCertificado().credencialParaId(idApi);
+		if (cache != null) {
+			return cache;
+		}
+		if (GraphicsEnvironment.isHeadless()) {
+			return null;
+		}
+		return PinDialog.solicitarCredencial(this, titulo, mensagem);
 	}
 
 	private void selecionarWindowsMy() {
@@ -371,6 +394,63 @@ public class SelecaoCertificadoPanel extends JPanel {
 		UiSupport.notificar(host, mensagemSucesso, TaskNotificationType.SUCCESS);
 	}
 
+	private void definirPadrao() {
+		SelecaoCertificado selecao = selecaoModel.get();
+		if (selecao == null) {
+			setStatus("Selecione um certificado para definir como padrão.");
+			return;
+		}
+		char[] credencial = context.sessaoCertificado().credencialPara(selecao);
+		if (credencial == null && selecao.origem() != SelecaoCertificado.Origem.WINDOWS_MY) {
+			if (GraphicsEnvironment.isHeadless()) {
+				return;
+			}
+			String titulo = selecao.origem() == SelecaoCertificado.Origem.A1
+					? "Senha do certificado padrão"
+					: "PIN do token padrão";
+			String mensagem = selecao.origem() == SelecaoCertificado.Origem.A1
+					? "Informe a senha do certificado A1 para defini-lo como padrão:"
+					: "Informe o PIN do token A3 para defini-lo como padrão:";
+			credencial = PinDialog.solicitarCredencial(this, titulo, mensagem);
+			if (credencial == null) {
+				setStatus("Operação cancelada.");
+				return;
+			}
+		}
+		final char[] credencialFinal = credencial;
+		credencialPadraoPendente = credencialFinal;
+		executar("Definindo certificado padrão...",
+				() -> {
+					try {
+						context.sessaoCertificado().definirPadrao(selecao, credencialFinal);
+						return context.sessaoCertificado().selecaoAtual().orElse(selecao);
+					} finally {
+						if (credencialFinal != null) {
+							Arrays.fill(credencialFinal, '\0');
+						}
+						if (credencialPadraoPendente == credencialFinal) {
+							credencialPadraoPendente = null;
+						}
+					}
+				},
+				definido -> {
+					selecaoModel.set(definido);
+					atualizarCartao();
+					setStatus("Certificado \"" + definido.rotulo() + "\" definido como padrão.");
+					UiSupport.notificar(host, "Certificado padrão definido.", TaskNotificationType.SUCCESS);
+				});
+	}
+
+	private void removerPadrao() {
+		if (!context.sessaoCertificado().temPadraoConfigurado()) {
+			setStatus("Nenhum certificado padrão definido.");
+			return;
+		}
+		context.sessaoCertificado().removerPadrao();
+		atualizarCartao();
+		setStatus("Certificado padrão removido.");
+	}
+
 	private void removerA1() {
 		A1Registro registro = registroSelecionadoA1();
 		if (registro == null) {
@@ -386,6 +466,7 @@ public class SelecaoCertificadoPanel extends JPanel {
 					return registro;
 				},
 				removido -> {
+					context.sessaoCertificado().removerPadraoSeId("a1:" + removido.id());
 					SelecaoCertificado atual = selecaoModel.get();
 					if (atual != null && atual.origem() == SelecaoCertificado.Origem.A1
 							&& atual.referenciaId() == removido.id()) {
@@ -457,6 +538,7 @@ public class SelecaoCertificadoPanel extends JPanel {
 					return driver;
 				},
 				removido -> {
+					context.sessaoCertificado().removerPadraoSeId("a3:" + removido.id());
 					SelecaoCertificado atual = selecaoModel.get();
 					if (atual != null && atual.origem() == SelecaoCertificado.Origem.PKCS11
 							&& atual.referenciaId() == removido.id()) {
@@ -539,10 +621,15 @@ public class SelecaoCertificadoPanel extends JPanel {
 			worker.cancel(true);
 		}
 		workers.clear();
+		if (credencialPadraoPendente != null) {
+			Arrays.fill(credencialPadraoPendente, '\0');
+			credencialPadraoPendente = null;
+		}
 	}
 
 	void dispose() {
 		cancelarTarefas();
+		context.sessaoCertificado().removerListener(sessaoListener);
 		host = null;
 	}
 }

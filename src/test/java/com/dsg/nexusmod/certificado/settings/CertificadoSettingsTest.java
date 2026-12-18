@@ -31,6 +31,14 @@ class CertificadoSettingsTest {
 		assertTrue(settings.gerarDestacada());
 		assertTrue(settings.jsonIncluirAssinaturaBase64());
 		assertEquals("", settings.truststore());
+		assertEquals("", settings.certificadoPadrao());
+		assertEquals("", settings.certificadoPadraoAlias());
+		settings.definirCertificadoPadrao("a1:3", "titular");
+		assertEquals("a1:3", settings.certificadoPadrao());
+		assertEquals("titular", settings.certificadoPadraoAlias());
+		settings.limparCertificadoPadrao();
+		assertEquals("", settings.certificadoPadrao());
+		assertEquals("", settings.certificadoPadraoAlias());
 
 		service.set(CertificadoSettings.NAMESPACE, CertificadoSettings.KEY_DESCOBERTA_AUTOMATICA, "false");
 		service.set(CertificadoSettings.NAMESPACE, CertificadoSettings.KEY_ALGORITMO, "SHA512withRSA");
@@ -47,14 +55,15 @@ class CertificadoSettingsTest {
 	@Test
 	void contribuirComTodosOsCampos() {
 		List<SettingsField> fields = CertificadoSettings.fields();
-		assertEquals(12, fields.size());
-		assertEquals(CertificadoSettings.KEY_TRUSTSTORE,
-				fields.get(fields.size() - 1).key());
+		assertEquals(14, fields.size());
+		assertEquals(CertificadoSettings.KEY_TRUSTSTORE, fields.get(11).key());
+		assertEquals(CertificadoSettings.KEY_CERTIFICADO_PADRAO, fields.get(12).key());
+		assertEquals(CertificadoSettings.KEY_CERTIFICADO_PADRAO_ALIAS, fields.get(13).key());
 		assertEquals(SettingsField.Type.BOOLEAN, fields.get(0).type());
 		assertEquals("true", fields.get(0).defaultValue());
 		CertificadoSettingsContributor contributor = new CertificadoSettingsContributor();
 		assertEquals(CertificadoSettings.NAMESPACE, contributor.id());
 		assertEquals("Certificado Digital", contributor.title());
-		assertEquals(12, contributor.fields().size());
+		assertEquals(14, contributor.fields().size());
 	}
 }

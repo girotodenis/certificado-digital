@@ -24,6 +24,8 @@ public final class CertificadoSettings {
 	public static final String KEY_GERAR_DESTACADA = "assinatura.gerarDestacada";
 	public static final String KEY_JSON_BASE64 = "json.incluirAssinaturaBase64";
 	public static final String KEY_TRUSTSTORE = "validacao.truststore";
+	public static final String KEY_CERTIFICADO_PADRAO = "certificado.padrao";
+	public static final String KEY_CERTIFICADO_PADRAO_ALIAS = "certificado.padrao.alias";
 
 	public static final String ALGORITMO_PADRAO = "SHA256withRSA";
 	public static final String SLOT_LIST_INDEX_PADRAO = "0";
@@ -96,6 +98,26 @@ public final class CertificadoSettings {
 		return get(KEY_TRUSTSTORE, "").trim();
 	}
 
+	public String certificadoPadrao() {
+		return get(KEY_CERTIFICADO_PADRAO, "").trim();
+	}
+
+	public String certificadoPadraoAlias() {
+		return get(KEY_CERTIFICADO_PADRAO_ALIAS, "").trim();
+	}
+
+	public void definirCertificadoPadrao(String id, String alias) {
+		if (service == null) {
+			return;
+		}
+		service.set(NAMESPACE, KEY_CERTIFICADO_PADRAO, id == null ? "" : id.trim());
+		service.set(NAMESPACE, KEY_CERTIFICADO_PADRAO_ALIAS, alias == null ? "" : alias.trim());
+	}
+
+	public void limparCertificadoPadrao() {
+		definirCertificadoPadrao("", "");
+	}
+
 	public static List<SettingsField> fields() {
 		return List.of(
 				SettingsField.bool(KEY_DESCOBERTA_AUTOMATICA,
@@ -121,6 +143,10 @@ public final class CertificadoSettings {
 				SettingsField.bool(KEY_JSON_BASE64,
 						"Incluir a assinatura em base64 no JSON", true),
 				SettingsField.text(KEY_TRUSTSTORE,
-						"Truststore opcional para validar a cadeia de confiança", ""));
+						"Truststore opcional para validar a cadeia de confiança", ""),
+				SettingsField.text(KEY_CERTIFICADO_PADRAO,
+						"Certificado padrão (a1:<id>, a3:<id> ou windows-my; vazio = nenhum)", ""),
+				SettingsField.text(KEY_CERTIFICADO_PADRAO_ALIAS,
+						"Alias do certificado padrão (opcional quando houver apenas um)", ""));
 	}
 }

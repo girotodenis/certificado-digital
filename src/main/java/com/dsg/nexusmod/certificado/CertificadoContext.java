@@ -8,12 +8,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.dsg.nexusmod.certificado.api.CertificadoDigitalApiImpl;
+import com.dsg.nexusmod.certificado.api.CertificadoDigitalApiProvider;
 import com.dsg.nexusmod.certificado.assinatura.AssinaturaService;
 import com.dsg.nexusmod.certificado.assinatura.ValidacaoService;
 import com.dsg.nexusmod.certificado.certificado.A1Repository;
 import com.dsg.nexusmod.certificado.certificado.A1Service;
 import com.dsg.nexusmod.certificado.certificado.CertificadoManager;
 import com.dsg.nexusmod.certificado.certificado.CertificadoService;
+import com.dsg.nexusmod.certificado.certificado.SessaoCertificado;
 import com.dsg.nexusmod.certificado.driver.CertificadoSchema;
 import com.dsg.nexusmod.certificado.driver.DriverDiscovery;
 import com.dsg.nexusmod.certificado.driver.DriverRepository;
@@ -48,6 +50,7 @@ public final class CertificadoContext implements AutoCloseable {
 	private final AssinaturaService assinaturaService;
 	private final ValidacaoService validacaoService;
 	private final CertificadoManager certificadoManager;
+	private final SessaoCertificado sessaoCertificado;
 	private final CertificadoDigitalApiImpl api;
 	private final AtomicBoolean closed = new AtomicBoolean(false);
 
@@ -72,8 +75,9 @@ public final class CertificadoContext implements AutoCloseable {
 		this.validacaoService = new ValidacaoService(settings);
 		this.certificadoManager = new CertificadoManager(a1Service, driverService,
 				certificadoService, assinaturaService);
+		this.sessaoCertificado = new SessaoCertificado(settings, a1Service, driverService, certificadoManager);
 		this.api = new CertificadoDigitalApiImpl(certificadoManager, a1Service, driverService,
-				settings, validacaoService);
+				settings, validacaoService, sessaoCertificado);
 
 		try {
 			driverService.importarLegadoSeNecessario(appHome);
@@ -149,8 +153,54 @@ public final class CertificadoContext implements AutoCloseable {
 		return certificadoManager;
 	}
 
+	public SessaoCertificado sessaoCertificado() {
+		return sessaoCertificado;
+	}
+
 	public CertificadoDigitalApiImpl api() {
 		return api;
+	}
+
+	public static CertificadoContext obterOuCriar(PluginServices services) {
+		if (services == null) {
+			throw new IllegalArgumentException("PluginServices não informado.");
+		}
+		try {
+			Object existente = services.scope().session().get(SESSION_KEY);
+			if (existente instanceof CertificadoContext context && !context.isClosed()) {
+				CertificadoDigitalApiProvider.register(context.api());
+				return context;
+			}
+		} catch (RuntimeException e) {
+			log.debug("Sessão do plugin indisponível ao reutilizar contexto: {}", e.getMessage());
+		}
+		CertificadoContext contexto = criar(services);
+		try {
+			services.scope().session().put(SESSION_KEY, contexto);
+		} catch (RuntimeException e) {
+			log.debug("Sessão do plugin indisponível ao registrar contexto: {}", e.getMessage());
+		}
+		CertificadoDigitalApiProvider.register(contexto.api());
+		return contexto;
+	}
+
+	public static void liberar(PluginServices services, CertificadoContext context) {
+		if (context == null) {
+			CertificadoDigitalApiProvider.unregister(null);
+			return;
+		}
+		CertificadoDigitalApiProvider.unregister(context.api());
+		try {
+			if (services != null && services.scope() != null) {
+				Object existente = services.scope().session().get(SESSION_KEY);
+				if (existente == context) {
+					services.scope().session().put(SESSION_KEY, null);
+				}
+			}
+		} catch (RuntimeException e) {
+			log.debug("Sessão do plugin indisponível ao liberar contexto: {}", e.getMessage());
+		}
+		context.close();
 	}
 
 	public static boolean isWindows() {
@@ -166,6 +216,7 @@ public final class CertificadoContext implements AutoCloseable {
 		if (!closed.compareAndSet(false, true)) {
 			return;
 		}
+		sessaoCertificado.limparSessao();
 		pkcs11ConfigWriter.removerTodos();
 	}
 }

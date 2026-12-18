@@ -19,8 +19,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.dsg.nexusmod.certificado.CertificadoContext;
 import com.dsg.nexusmod.certificado.api.CertificadoDigitalApiProvider;
+import com.dsg.nexusmod.certificado.extension.CertificadoHeaderProvider;
 import com.dsg.nexusmod.certificado.extension.CertificadoScreenProvider;
 import com.dsg.nexusmod.certificado.support.TestPluginServices;
+import com.dsg.nexusmod.ui.HeaderContributionDefinition;
 import com.dsg.nexusmod.ui.ScreenDefinition;
 
 class CertificadoUiSmokeTest {
@@ -69,6 +71,34 @@ class CertificadoUiSmokeTest {
 			assertTrue(created instanceof CertificadoController);
 
 			Method onDispose = CertificadoScreenProvider.class.getDeclaredMethod("onDispose");
+			onDispose.setAccessible(true);
+			onDispose.invoke(provider);
+			assertTrue(CertificadoDigitalApiProvider.get().isEmpty());
+		}
+	}
+
+	@Test
+	void headerProviderDeveContribuirPainelECompartilharContexto() throws Exception {
+		try (TestPluginServices services = new TestPluginServices(tempDir)) {
+			CertificadoHeaderProvider provider = new CertificadoHeaderProvider();
+			Field field = CertificadoHeaderProvider.class.getDeclaredField("services");
+			field.setAccessible(true);
+			field.set(provider, services);
+			Method onInit = CertificadoHeaderProvider.class.getDeclaredMethod("onInit");
+			onInit.setAccessible(true);
+			onInit.invoke(provider);
+
+			List<HeaderContributionDefinition> contribuicoes = provider.headerContributions();
+			assertEquals(1, contribuicoes.size());
+			HeaderContributionDefinition definicao = contribuicoes.get(0);
+			assertEquals("certificado-digital.header", definicao.id());
+			assertEquals("Certificado Digital", definicao.title());
+			Object criado = definicao.factory().get();
+			assertTrue(criado instanceof CertificadoHeaderPanel);
+			assertTrue(CertificadoDigitalApiProvider.get().isPresent());
+			definicao.disposer().accept(criado);
+
+			Method onDispose = CertificadoHeaderProvider.class.getDeclaredMethod("onDispose");
 			onDispose.setAccessible(true);
 			onDispose.invoke(provider);
 			assertTrue(CertificadoDigitalApiProvider.get().isEmpty());

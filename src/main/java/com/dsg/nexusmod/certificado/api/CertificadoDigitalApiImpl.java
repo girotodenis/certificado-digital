@@ -15,6 +15,7 @@ import com.dsg.nexusmod.certificado.certificado.A1Service;
 import com.dsg.nexusmod.certificado.certificado.CertificadoException;
 import com.dsg.nexusmod.certificado.certificado.CertificadoManager;
 import com.dsg.nexusmod.certificado.certificado.SelecaoCertificado;
+import com.dsg.nexusmod.certificado.certificado.SessaoCertificado;
 import com.dsg.nexusmod.certificado.driver.A1Registro;
 import com.dsg.nexusmod.certificado.driver.DriverA3;
 import com.dsg.nexusmod.certificado.driver.DriverService;
@@ -34,14 +35,17 @@ public class CertificadoDigitalApiImpl implements CertificadoDigitalApi {
 	private final DriverService driverService;
 	private final CertificadoSettings settings;
 	private final ValidacaoService validacaoService;
+	private final SessaoCertificado sessaoCertificado;
 
 	public CertificadoDigitalApiImpl(CertificadoManager manager, A1Service a1Service, DriverService driverService,
-			CertificadoSettings settings, ValidacaoService validacaoService) {
+			CertificadoSettings settings, ValidacaoService validacaoService,
+			SessaoCertificado sessaoCertificado) {
 		this.manager = manager;
 		this.a1Service = a1Service;
 		this.driverService = driverService;
 		this.settings = settings;
 		this.validacaoService = validacaoService;
+		this.sessaoCertificado = sessaoCertificado;
 	}
 
 	@Override
@@ -57,6 +61,12 @@ public class CertificadoDigitalApiImpl implements CertificadoDigitalApi {
 		}
 		try {
 			SelecaoCertificado selecao = resolverSelecao(opcoes, credenciais);
+			if (sessaoCertificado != null) {
+				SelecaoCertificado daSessao = sessaoCertificado.selecaoCompativel(selecao);
+				if (daSessao != null) {
+					selecao = daSessao;
+				}
+			}
 			char[] credencial = solicitarCredencial(selecao, credenciais);
 			if (precisaCredencial(selecao) && credencial == null) {
 				return ResultadoAssinatura.erro(geradoEm, arquivoInfo,
@@ -149,8 +159,17 @@ public class CertificadoDigitalApiImpl implements CertificadoDigitalApi {
 				|| selecao.origem() == SelecaoCertificado.Origem.PKCS11;
 	}
 
-	private static char[] solicitarCredencial(SelecaoCertificado selecao, ProvedorCredenciais credenciais) {
-		if (selecao.origem() == SelecaoCertificado.Origem.WINDOWS_MY || credenciais == null) {
+	private char[] solicitarCredencial(SelecaoCertificado selecao, ProvedorCredenciais credenciais) {
+		if (selecao.origem() == SelecaoCertificado.Origem.WINDOWS_MY) {
+			return null;
+		}
+		if (sessaoCertificado != null) {
+			char[] cache = sessaoCertificado.credencialPara(selecao);
+			if (cache != null) {
+				return cache;
+			}
+		}
+		if (credenciais == null) {
 			return null;
 		}
 		String tipo = selecao.origem() == SelecaoCertificado.Origem.A1 ? "A1" : "A3";

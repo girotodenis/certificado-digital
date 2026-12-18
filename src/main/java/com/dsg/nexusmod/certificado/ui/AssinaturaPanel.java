@@ -187,6 +187,13 @@ public class AssinaturaPanel extends JPanel {
 	private void atualizarSelecao() {
 		SelecaoCertificado selecao = selecaoModel.get();
 		if (selecao == null) {
+			selecao = context.sessaoCertificado().selecaoAtual().orElse(null);
+			if (selecao != null) {
+				selecaoModel.set(selecao);
+				return;
+			}
+		}
+		if (selecao == null) {
 			lblSelecao.setText("Nenhum certificado selecionado. Escolha um na aba Dispositivos/Certificados.");
 		} else {
 			String titular = selecao.snapshot() == null ? "" : " - " + selecao.snapshot().titular();
@@ -229,6 +236,12 @@ public class AssinaturaPanel extends JPanel {
 		}
 		SelecaoCertificado selecao = selecaoModel.get();
 		if (selecao == null) {
+			selecao = context.sessaoCertificado().selecaoAtual().orElse(null);
+			if (selecao != null) {
+				selecaoModel.set(selecao);
+			}
+		}
+		if (selecao == null) {
 			falhar("Selecione um certificado na aba Dispositivos/Certificados.");
 			return;
 		}
@@ -236,26 +249,28 @@ public class AssinaturaPanel extends JPanel {
 			falhar("Selecione ao menos um formato de assinatura (anexada ou destacada).");
 			return;
 		}
+		final SelecaoCertificado selecaoEscolhida = selecao;
 
-		char[] credencial = null;
-		if (!GraphicsEnvironment.isHeadless()) {
-			if (selecao.origem() == SelecaoCertificado.Origem.A1) {
+		char[] credencial = context.sessaoCertificado().credencialPara(selecaoEscolhida);
+		if (credencial == null && selecaoEscolhida.origem() != SelecaoCertificado.Origem.WINDOWS_MY) {
+			if (GraphicsEnvironment.isHeadless()) {
+				credencial = null;
+			} else if (selecaoEscolhida.origem() == SelecaoCertificado.Origem.A1) {
 				credencial = PinDialog.solicitarCredencial(this, "Senha do certificado A1",
 						"Informe a senha do certificado A1 para assinar o arquivo:");
-			} else if (selecao.origem() == SelecaoCertificado.Origem.PKCS11) {
+			} else if (selecaoEscolhida.origem() == SelecaoCertificado.Origem.PKCS11) {
 				credencial = PinDialog.solicitarCredencial(this, "PIN do token A3",
 						"Informe o PIN do token A3 para assinar o arquivo:");
 			}
-			if ((selecao.origem() == SelecaoCertificado.Origem.A1
-					|| selecao.origem() == SelecaoCertificado.Origem.PKCS11) && credencial == null) {
+			if (credencial == null) {
 				setStatus("Operação cancelada.");
 				return;
 			}
 		}
 
 		String algoritmo = txtAlgoritmo.getText() == null ? "" : txtAlgoritmo.getText().trim();
-		OpcoesAssinatura opcoes = OpcoesAssinatura.builder(selecao.idApi())
-				.alias(selecao.alias())
+		OpcoesAssinatura opcoes = OpcoesAssinatura.builder(selecaoEscolhida.idApi())
+				.alias(selecaoEscolhida.alias())
 				.gerarAnexada(chkAnexada.isSelected())
 				.gerarDestacada(chkDestacada.isSelected())
 				.algoritmo(algoritmo.isBlank() ? null : algoritmo)
@@ -269,7 +284,7 @@ public class AssinaturaPanel extends JPanel {
 				: arquivo.toAbsolutePath().getParent();
 		credencialPendente = credencialFinal;
 
-		executar("Assinando arquivo...", () -> assinarTarefa(selecao, credencialFinal, arquivo, destinoDir, opcoes),
+		executar("Assinando arquivo...", () -> assinarTarefa(selecaoEscolhida, credencialFinal, arquivo, destinoDir, opcoes),
 				resultado -> {
 					credencialPendente = null;
 					ultimoJson = JsonWriter.toJson(resultado);

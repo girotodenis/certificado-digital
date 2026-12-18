@@ -27,29 +27,15 @@ public class CertificadoScreenProvider implements ScreenProvider {
 
 	@OnInit
 	void onInit() {
-		if (context == null && services != null) {
-			context = CertificadoContext.criar(services);
-			CertificadoDigitalApiProvider.register(context.api());
-			try {
-				services.scope().session().put(CertificadoContext.SESSION_KEY, context);
-			} catch (RuntimeException e) {
-				// sessão pode já estar encerrada durante o descarte
-			}
+		if (services != null) {
+			context = CertificadoContext.obterOuCriar(services);
 		}
 	}
 
 	@OnDispose
 	void onDispose() {
 		if (context != null) {
-			CertificadoDigitalApiProvider.unregister(context.api());
-			try {
-				if (services != null && services.scope() != null) {
-					services.scope().session().put(CertificadoContext.SESSION_KEY, null);
-				}
-			} catch (RuntimeException e) {
-				// sessão já encerrada
-			}
-			context.close();
+			CertificadoContext.liberar(services, context);
 			context = null;
 		} else {
 			CertificadoDigitalApiProvider.unregister(null);
@@ -57,21 +43,11 @@ public class CertificadoScreenProvider implements ScreenProvider {
 	}
 
 	private CertificadoContext contexto() {
-		if (context == null && services != null) {
-			try {
-				Object daSessao = services.scope().session().get(CertificadoContext.SESSION_KEY);
-				if (daSessao instanceof CertificadoContext existente && !existente.isClosed()) {
-					context = existente;
-				}
-			} catch (RuntimeException e) {
-				// ignora e recria
+		if (context == null || context.isClosed()) {
+			if (services == null) {
+				throw new IllegalStateException("Serviços do plugin Certificado Digital não disponíveis.");
 			}
-		}
-		if (context == null) {
-			onInit();
-		}
-		if (context == null) {
-			throw new IllegalStateException("Serviços do plugin Certificado Digital não disponíveis.");
+			context = CertificadoContext.obterOuCriar(services);
 		}
 		return context;
 	}
