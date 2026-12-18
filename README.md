@@ -4,7 +4,7 @@ Plugin PF4J do NexusMod para seleção e uso de certificados digitais A1/A3,
 gerenciamento de drivers PKCS#11 e assinatura/validação digital CMS/PKCS#7.
 
 - `plugin.id`: `certificado-digital`
-- `plugin.version`: `1.1.0`
+- `plugin.version`: `1.1.1`
 - Java 25
 - API do host: `com.dsg.nexusmod:nexusmod-api:1.0.0`
 
@@ -45,7 +45,7 @@ O build gera um JAR único e sombreado com BouncyCastle:
 
 ```bash
 mvn -B clean package
-# target/plugin-certificado-digital-1.1.0.jar
+# target/plugin-certificado-digital-1.1.1.jar
 ```
 
 Instale o JAR em **Configurações → Plugins** do NexusMod ou publique-o no
@@ -210,12 +210,12 @@ scripts/gerar-site.py e .github/workflows/publicar-pages.yml
 Copie/ajuste `src/main/resources/plugin.properties` e publique por tag SemVer:
 
 ```bash
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.1.1
+git push origin v1.1.1
 ```
 
 O workflow `publicar-pages.yml` valida `plugin.version`, executa
 `mvn -B -DskipTests package`, gera `site/` (`index.html`, `plugin.xml`,
-`SHA256SUMS.txt`, `releases/certificado-digital-1.1.0.jar`) e publica no GitHub
+`SHA256SUMS.txt`, `releases/certificado-digital-1.1.1.jar`) e publica no GitHub
 Pages. Registre `certificado-digital` no catálogo central do NexusMod apontando
 para `https://girotodenis.github.io/certificado-digital/`.
