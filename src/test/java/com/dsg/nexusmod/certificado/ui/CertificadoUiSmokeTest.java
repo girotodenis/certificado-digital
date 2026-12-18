@@ -31,7 +31,7 @@ class CertificadoUiSmokeTest {
 	Path tempDir;
 
 	@Test
-	void deveConstruirControllerComTresAbasEExecutarCicloDeVida() throws Exception {
+	void deveConstruirControllerComDuasAbasEExecutarCicloDeVida() throws Exception {
 		try (TestPluginServices services = new TestPluginServices(tempDir)) {
 			CertificadoContext context = CertificadoContext.criar(services);
 			CertificadoController controller = new CertificadoController(context);
@@ -39,7 +39,9 @@ class CertificadoUiSmokeTest {
 			assertNotNull(panel);
 			JTabbedPane abas = encontrarAbas(panel);
 			assertNotNull(abas);
-			assertEquals(3, abas.getTabCount());
+			assertEquals(2, abas.getTabCount());
+			assertEquals("Assinar arquivo", abas.getTitleAt(0));
+			assertEquals("Validar assinatura", abas.getTitleAt(1));
 
 			controller.onInit(null);
 			controller.onChange(null);
@@ -61,7 +63,7 @@ class CertificadoUiSmokeTest {
 			onInit.invoke(provider);
 
 			List<ScreenDefinition> screens = provider.screens();
-			assertEquals(2, screens.size());
+			assertEquals(1, screens.size());
 			ScreenDefinition screen = screens.get(0);
 			assertEquals("certificado-digital.certificado", screen.id());
 			assertEquals("Certificado Digital", screen.title());
@@ -69,13 +71,6 @@ class CertificadoUiSmokeTest {
 			assertTrue(CertificadoDigitalApiProvider.get().isPresent());
 			Object created = screen.create();
 			assertTrue(created instanceof CertificadoController);
-
-			ScreenDefinition servico = screens.get(1);
-			assertEquals("certificado-digital.servico-rest", servico.id());
-			assertEquals("Serviço REST", servico.title());
-			assertEquals("Certificado Digital", servico.group());
-			Object servicoCriado = servico.create();
-			assertTrue(servicoCriado instanceof ServicoRestController);
 
 			Method onDispose = CertificadoScreenProvider.class.getDeclaredMethod("onDispose");
 			onDispose.setAccessible(true);

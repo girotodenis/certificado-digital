@@ -18,11 +18,9 @@ public class CertificadoController implements ControllerContent<JPanel> {
 	private final CertificadoPanel root;
 
 	public CertificadoController(CertificadoContext context) {
-		SelecaoModel selecaoModel = new SelecaoModel();
-		SelecaoCertificadoPanel selecaoPanel = new SelecaoCertificadoPanel(context, selecaoModel);
-		AssinaturaPanel assinaturaPanel = new AssinaturaPanel(context, selecaoModel);
+		AssinaturaPanel assinaturaPanel = new AssinaturaPanel(context, context.selecaoModel());
 		ValidacaoPanel validacaoPanel = new ValidacaoPanel(context);
-		this.root = new CertificadoPanel(selecaoPanel, assinaturaPanel, validacaoPanel);
+		this.root = new CertificadoPanel(assinaturaPanel, validacaoPanel);
 	}
 
 	@Override

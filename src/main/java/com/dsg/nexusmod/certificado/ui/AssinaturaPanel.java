@@ -38,6 +38,7 @@ import com.dsg.nexusmod.certificado.api.TipoAssinatura;
 import com.dsg.nexusmod.certificado.assinatura.AssinaturaGeradaBytes;
 import com.dsg.nexusmod.certificado.assinatura.ResultadoOperacaoAssinatura;
 import com.dsg.nexusmod.certificado.certificado.SelecaoCertificado;
+import com.dsg.nexusmod.certificado.certificado.SelecaoModel;
 import com.dsg.nexusmod.certificado.json.JsonWriter;
 import com.dsg.nexusmod.certificado.ui.dialogs.PinDialog;
 import com.dsg.nexusmod.controller.UiHost;
@@ -69,6 +70,7 @@ public class AssinaturaPanel extends JPanel {
 	private final JLabel status = new JLabel(" ");
 
 	private final List<SwingWorker<?, ?>> workers = new CopyOnWriteArrayList<>();
+	private final Consumer<SelecaoCertificado> selecaoListener = selecao -> SwingUtilities.invokeLater(this::atualizarSelecao);
 	private Path arquivoSelecionado;
 	private Path destinoSelecionado;
 	private String ultimoJson;
@@ -96,7 +98,7 @@ public class AssinaturaPanel extends JPanel {
 		btnSalvarJson.setEnabled(false);
 		add(criarRodape(), BorderLayout.SOUTH);
 
-		selecaoModel.addListener(selecao -> SwingUtilities.invokeLater(this::atualizarSelecao));
+		selecaoModel.addListener(selecaoListener);
 		atualizarSelecao();
 	}
 
@@ -431,6 +433,7 @@ public class AssinaturaPanel extends JPanel {
 
 	void dispose() {
 		cancelarTarefas();
+		selecaoModel.removeListener(selecaoListener);
 		host = null;
 	}
 

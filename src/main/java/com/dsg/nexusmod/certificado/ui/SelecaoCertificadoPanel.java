@@ -37,6 +37,7 @@ import com.dsg.nexusmod.certificado.CertificadoContext;
 import com.dsg.nexusmod.certificado.api.CertificadoInfo;
 import com.dsg.nexusmod.certificado.certificado.CertificadoListado;
 import com.dsg.nexusmod.certificado.certificado.SelecaoCertificado;
+import com.dsg.nexusmod.certificado.certificado.SelecaoModel;
 import com.dsg.nexusmod.certificado.driver.A1Registro;
 import com.dsg.nexusmod.certificado.driver.DriverA3;
 import com.dsg.nexusmod.certificado.ui.dialogs.PinDialog;
@@ -90,6 +91,7 @@ public class SelecaoCertificadoPanel extends JPanel {
 	private final JLabel lblPadrao = new JLabel("-");
 	private final JLabel status = new JLabel(" ");
 	private final Consumer<SelecaoCertificado> sessaoListener;
+	private final Consumer<SelecaoCertificado> modelListener = selecao -> SwingUtilities.invokeLater(this::atualizarCartao);
 
 	private boolean descobertaInicialFeita;
 
@@ -108,7 +110,7 @@ public class SelecaoCertificadoPanel extends JPanel {
 		add(criarListas(), BorderLayout.CENTER);
 		add(status, BorderLayout.SOUTH);
 
-		selecaoModel.addListener(selecao -> SwingUtilities.invokeLater(this::atualizarCartao));
+		selecaoModel.addListener(modelListener);
 		context.sessaoCertificado().selecaoAtual().ifPresent(selecaoModel::set);
 		context.sessaoCertificado().adicionarListener(sessaoListener);
 		atualizarCartao();
@@ -653,6 +655,7 @@ public class SelecaoCertificadoPanel extends JPanel {
 
 	void dispose() {
 		cancelarTarefas();
+		selecaoModel.removeListener(modelListener);
 		context.sessaoCertificado().removerListener(sessaoListener);
 		host = null;
 	}

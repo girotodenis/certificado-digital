@@ -4,8 +4,9 @@ Servidor HTTP(S) local, embutido no plugin (`com.sun.net.httpserver`), para
 assinar e validar arquivos com os certificados gerenciados pelo NexusMod.
 
 - Implementado sem dependências externas adicionais (apenas o JDK).
-- Desativado por padrão; inicia pelo botão **Iniciar** da tela **Serviço REST**
-  ou com `servico.habilitado=true`.
+- Desativado por padrão; inicia pelo botão **Iniciar** da aba
+  **Serviço / Certificado HTTPS** do painel flutuante (ícone no rodapé) ou com
+  `servico.habilitado=true`.
 - Padrão: `https://127.0.0.1:4568` (loopback + HTTPS).
 - O plugin assina **o conteúdo do arquivo** gerando CMS/PKCS#7 (`.p7m`/`.p7s`).
   Não há compatibilidade legada com os endpoints do ePol que assinam hash puro
@@ -14,10 +15,11 @@ assinar e validar arquivos com os certificados gerenciados pelo NexusMod.
 ## Pré-requisitos
 
 1. Instale e abra o plugin no NexusMod.
-2. Na tela **Certificado Digital**, desbloqueie o certificado que será usado
+2. Clique no ícone de **Certificado Digital** no rodapé e, na aba
+   **Dispositivos/Certificados**, desbloqueie o certificado que será usado
    (A1/A3/Windows-MY). A senha/PIN fica apenas em memória na sessão do plugin.
-3. Na tela **Serviço REST**, inicie o serviço e, se necessário, ajuste porta,
-   host/bind e certificado HTTPS.
+3. Na aba **Serviço / Certificado HTTPS** do mesmo painel, inicie o serviço e,
+   se necessário, ajuste porta, host/bind e certificado HTTPS.
 
 Alternativa para credencial por requisição (uso excepcional): habilite
 `servico.credencial.requisicao=true` e envie `X-Certificado-Credencial` por
@@ -76,8 +78,8 @@ indicados:
 ## Exemplos com curl
 
 > `-k` aceita o certificado autoassinado. Para evitar `-k`, exporte o
-> certificado público na tela **Serviço REST** (ou use um certificado
-> importado confiável).
+> certificado público no painel **Serviço / Certificado HTTPS** (ou use um
+> certificado importado confiável).
 
 ```bash
 BASE="https://127.0.0.1:4568"
@@ -146,7 +148,8 @@ curl -k -X POST \
 
 ## Certificado HTTPS
 
-Na tela **Serviço REST → Certificado HTTPS**:
+Na aba **Serviço / Certificado HTTPS → Certificado HTTPS** do painel
+flutuante:
 
 - **Gerar novo autoassinado**: RSA 2048, válido por 365 dias, SAN
   `localhost`, `127.0.0.1` e `::1`.
@@ -157,7 +160,7 @@ Na tela **Serviço REST → Certificado HTTPS**:
 - **Aplicar/Recarregar**: reinicia o listener com o certificado atual.
 - **Exportar certificado público...**: grava o certificado em PEM (somente
   parte pública).
-- A tela mostra subject, emissor, validade, dias restantes, fingerprint
+- O painel mostra subject, emissor, validade, dias restantes, fingerprint
   SHA-256, SANs e situação (válido/expirando/vencido).
 
 Senhas de keystore e chaves privadas nunca são exibidas ou logadas.
@@ -168,14 +171,14 @@ Senhas de keystore e chaves privadas nunca são exibidas ou logadas.
   configuração explícita.
 - TLS 1.2/1.3; HTTPS obrigatório fora do loopback.
 - Token opcional via `X-API-Key`/`Authorization: Bearer` (comparação em tempo
-  constante); gere/rotacione na tela.
+  constante); gere/rotacione no painel.
 - CORS apenas para origens configuradas em `servico.origens` (vazio = sem
   acesso cross-origin de navegador).
 - Limite de corpo configurável (`servico.maxUploadMb`, padrão 50 MB) e
   timeout de operação (`servico.timeoutSegundos`).
 - Assinaturas serializadas por lock compartilhado com a UI (evita uso
   simultâneo do token/PIN).
-- Start/stop/restart e troca do certificado HTTPS são feitos apenas na tela do
-  NexusMod; o serviço é encerrado no descarte/unload do plugin.
-- O plugin compartilha a JVM do NexusMod: a tela de diagnóstico mostra memória,
+- Start/stop/restart e troca do certificado HTTPS são feitos apenas no painel
+  do NexusMod; o serviço é encerrado no descarte/unload do plugin.
+- O plugin compartilha a JVM do NexusMod: a aba de diagnóstico mostra memória,
   RSS, threads e CPU da JVM/processo (não há isolamento por serviço).

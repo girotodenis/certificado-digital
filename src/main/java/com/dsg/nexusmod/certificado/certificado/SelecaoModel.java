@@ -1,33 +1,37 @@
-package com.dsg.nexusmod.certificado.ui;
+package com.dsg.nexusmod.certificado.certificado;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
-import com.dsg.nexusmod.certificado.certificado.SelecaoCertificado;
-
 /**
- * Estado compartilhado da seleção de certificado entre as abas da tela.
+ * Estado compartilhado da seleção de certificado entre as abas e telas.
  */
-final class SelecaoModel {
+public final class SelecaoModel {
 
 	private final List<Consumer<SelecaoCertificado>> listeners = new CopyOnWriteArrayList<>();
 	private volatile SelecaoCertificado atual;
 
-	SelecaoCertificado get() {
+	public SelecaoCertificado get() {
 		return atual;
 	}
 
-	void set(SelecaoCertificado selecao) {
+	public void set(SelecaoCertificado selecao) {
 		this.atual = selecao;
 		for (Consumer<SelecaoCertificado> listener : listeners) {
 			listener.accept(selecao);
 		}
 	}
 
-	void addListener(Consumer<SelecaoCertificado> listener) {
+	public void addListener(Consumer<SelecaoCertificado> listener) {
 		if (listener != null) {
 			listeners.add(listener);
+		}
+	}
+
+	public void removeListener(Consumer<SelecaoCertificado> listener) {
+		if (listener != null) {
+			listeners.remove(listener);
 		}
 	}
 }

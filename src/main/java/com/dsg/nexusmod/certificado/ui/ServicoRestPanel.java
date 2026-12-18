@@ -117,10 +117,19 @@ public class ServicoRestPanel extends JPanel {
 	private transient Timer timer;
 
 	public ServicoRestPanel(CertificadoContext context) {
+		this(context, false);
+	}
+
+	public ServicoRestPanel(CertificadoContext context, boolean embutido) {
 		this.context = context;
-		UiSupport.configureHeader(this, "Serviço REST",
-				"Servidor HTTP(S) local para assinatura e validação de arquivos. Configure porta, "
-						+ "certificado HTTPS e acompanhe status, uptime, memória e últimas requisições.");
+		if (embutido) {
+			setLayout(new BorderLayout());
+			setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+		} else {
+			UiSupport.configureHeader(this, "Serviço REST",
+					"Servidor HTTP(S) local para assinatura e validação de arquivos. Configure porta, "
+							+ "certificado HTTPS e acompanhe status, uptime, memória e últimas requisições.");
+		}
 		JTabbedPane abas = new JTabbedPane();
 		abas.addTab("Serviço", criarPainelServico());
 		abas.addTab("Certificado HTTPS", criarPainelCertificado());

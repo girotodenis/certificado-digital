@@ -7,7 +7,6 @@ import org.pf4j.Extension;
 import com.dsg.nexusmod.certificado.CertificadoContext;
 import com.dsg.nexusmod.certificado.api.CertificadoDigitalApiProvider;
 import com.dsg.nexusmod.certificado.ui.CertificadoController;
-import com.dsg.nexusmod.certificado.ui.ServicoRestController;
 import com.dsg.nexusmod.di.Inject;
 import com.dsg.nexusmod.osgi.PluginServices;
 import com.dsg.nexusmod.ui.ScreenDefinition;
@@ -63,14 +62,6 @@ public class CertificadoScreenProvider implements ScreenProvider {
 						.order(10)
 						.iconDescription("FileChooser.detailsViewIcon")
 						.factory(() -> new CertificadoController(contexto()))
-						.build(),
-				ScreenDefinition.builder()
-						.id("certificado-digital.servico-rest")
-						.title("Serviço REST")
-						.group("Certificado Digital")
-						.order(20)
-						.iconDescription("FileChooser.detailsViewIcon")
-						.factory(() -> new ServicoRestController(contexto()))
 						.build());
 	}
 }

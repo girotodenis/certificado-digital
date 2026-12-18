@@ -64,7 +64,7 @@ public class ServicoRestServer {
 	private static final Logger log = LoggerFactory.getLogger(ServicoRestServer.class);
 
 	private static final String CONTENT_TYPE_JSON = "application/json; charset=utf-8";
-	private static final String VERSAO_FALLBACK = "1.2.0";
+	private static final String VERSAO_FALLBACK = "1.3.0";
 	private static final long DRENAGEM_EXTRA_BYTES = 4L * 1024 * 1024;
 
 	private final CertificadoSettings settings;

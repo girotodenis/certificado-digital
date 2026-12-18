@@ -15,6 +15,7 @@ import com.dsg.nexusmod.certificado.certificado.A1Repository;
 import com.dsg.nexusmod.certificado.certificado.A1Service;
 import com.dsg.nexusmod.certificado.certificado.CertificadoManager;
 import com.dsg.nexusmod.certificado.certificado.CertificadoService;
+import com.dsg.nexusmod.certificado.certificado.SelecaoModel;
 import com.dsg.nexusmod.certificado.certificado.SessaoCertificado;
 import com.dsg.nexusmod.certificado.driver.CertificadoSchema;
 import com.dsg.nexusmod.certificado.driver.DriverDiscovery;
@@ -54,6 +55,7 @@ public final class CertificadoContext implements AutoCloseable {
 	private final ValidacaoService validacaoService;
 	private final CertificadoManager certificadoManager;
 	private final SessaoCertificado sessaoCertificado;
+	private final SelecaoModel selecaoModel;
 	private final CertificadoDigitalApiImpl api;
 	private final HttpsCertificadoService httpsCertificadoService;
 	private final ServicoRestServer servicoRest;
@@ -82,6 +84,7 @@ public final class CertificadoContext implements AutoCloseable {
 		this.certificadoManager = new CertificadoManager(a1Service, driverService,
 				certificadoService, assinaturaService);
 		this.sessaoCertificado = new SessaoCertificado(settings, a1Service, driverService, certificadoManager);
+		this.selecaoModel = new SelecaoModel();
 		this.api = new CertificadoDigitalApiImpl(certificadoManager, a1Service, driverService,
 				settings, validacaoService, sessaoCertificado);
 		this.httpsCertificadoService = new HttpsCertificadoService(httpsDir);
@@ -171,6 +174,10 @@ public final class CertificadoContext implements AutoCloseable {
 
 	public SessaoCertificado sessaoCertificado() {
 		return sessaoCertificado;
+	}
+
+	public SelecaoModel selecaoModel() {
+		return selecaoModel;
 	}
 
 	public CertificadoDigitalApiImpl api() {
