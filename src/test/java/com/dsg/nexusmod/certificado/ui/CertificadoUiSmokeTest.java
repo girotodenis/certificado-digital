@@ -61,7 +61,7 @@ class CertificadoUiSmokeTest {
 			onInit.invoke(provider);
 
 			List<ScreenDefinition> screens = provider.screens();
-			assertEquals(1, screens.size());
+			assertEquals(2, screens.size());
 			ScreenDefinition screen = screens.get(0);
 			assertEquals("certificado-digital.certificado", screen.id());
 			assertEquals("Certificado Digital", screen.title());
@@ -69,6 +69,13 @@ class CertificadoUiSmokeTest {
 			assertTrue(CertificadoDigitalApiProvider.get().isPresent());
 			Object created = screen.create();
 			assertTrue(created instanceof CertificadoController);
+
+			ScreenDefinition servico = screens.get(1);
+			assertEquals("certificado-digital.servico-rest", servico.id());
+			assertEquals("Serviço REST", servico.title());
+			assertEquals("Certificado Digital", servico.group());
+			Object servicoCriado = servico.create();
+			assertTrue(servicoCriado instanceof ServicoRestController);
 
 			Method onDispose = CertificadoScreenProvider.class.getDeclaredMethod("onDispose");
 			onDispose.setAccessible(true);

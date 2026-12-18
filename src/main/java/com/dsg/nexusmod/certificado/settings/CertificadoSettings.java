@@ -28,6 +28,23 @@ public final class CertificadoSettings {
 	public static final String KEY_CERTIFICADO_PADRAO = "certificado.padrao";
 	public static final String KEY_CERTIFICADO_PADRAO_ALIAS = "certificado.padrao.alias";
 
+	public static final String KEY_SERVICO_HABILITADO = "servico.habilitado";
+	public static final String KEY_SERVICO_HOST = "servico.host";
+	public static final String KEY_SERVICO_PORTA = "servico.porta";
+	public static final String KEY_SERVICO_HTTPS = "servico.https";
+	public static final String KEY_SERVICO_ORIGENS = "servico.origens";
+	public static final String KEY_SERVICO_TOKEN = "servico.token";
+	public static final String KEY_SERVICO_CREDENCIAL_REQUISICAO = "servico.credencial.requisicao";
+	public static final String KEY_SERVICO_MAX_UPLOAD_MB = "servico.maxUploadMb";
+	public static final String KEY_SERVICO_TIMEOUT_SEGUNDOS = "servico.timeoutSegundos";
+	public static final String KEY_SERVICO_CERTIFICADO = "servico.certificado";
+	public static final String KEY_SERVICO_CERTIFICADO_ALIAS = "servico.certificado.alias";
+
+	public static final String SERVICO_HOST_PADRAO = "127.0.0.1";
+	public static final String SERVICO_PORTA_PADRAO = "4568";
+	public static final String SERVICO_MAX_UPLOAD_MB_PADRAO = "50";
+	public static final String SERVICO_TIMEOUT_SEGUNDOS_PADRAO = "120";
+
 	public static final String ALGORITMO_PADRAO = "SHA256withRSA";
 	public static final String SLOT_LIST_INDEX_PADRAO = "0";
 
@@ -127,6 +144,101 @@ public final class CertificadoSettings {
 		definirCertificadoPadrao("", "");
 	}
 
+	public boolean isServicoHabilitado() {
+		return getBoolean(KEY_SERVICO_HABILITADO, false);
+	}
+
+	public String servicoHost() {
+		String value = get(KEY_SERVICO_HOST, SERVICO_HOST_PADRAO).trim();
+		return value.isEmpty() ? SERVICO_HOST_PADRAO : value;
+	}
+
+	public String servicoPorta() {
+		String value = get(KEY_SERVICO_PORTA, SERVICO_PORTA_PADRAO).trim();
+		return value.isEmpty() ? SERVICO_PORTA_PADRAO : value;
+	}
+
+	public boolean isServicoHttps() {
+		return getBoolean(KEY_SERVICO_HTTPS, true);
+	}
+
+	public String servicoOrigens() {
+		return get(KEY_SERVICO_ORIGENS, "").trim();
+	}
+
+	public String servicoToken() {
+		return get(KEY_SERVICO_TOKEN, "").trim();
+	}
+
+	public boolean isServicoCredencialRequisicao() {
+		return getBoolean(KEY_SERVICO_CREDENCIAL_REQUISICAO, false);
+	}
+
+	public String servicoMaxUploadMb() {
+		String value = get(KEY_SERVICO_MAX_UPLOAD_MB, SERVICO_MAX_UPLOAD_MB_PADRAO).trim();
+		return value.isEmpty() ? SERVICO_MAX_UPLOAD_MB_PADRAO : value;
+	}
+
+	public String servicoTimeoutSegundos() {
+		String value = get(KEY_SERVICO_TIMEOUT_SEGUNDOS, SERVICO_TIMEOUT_SEGUNDOS_PADRAO).trim();
+		return value.isEmpty() ? SERVICO_TIMEOUT_SEGUNDOS_PADRAO : value;
+	}
+
+	public String servicoCertificado() {
+		return get(KEY_SERVICO_CERTIFICADO, "").trim();
+	}
+
+	public String servicoCertificadoAlias() {
+		return get(KEY_SERVICO_CERTIFICADO_ALIAS, "").trim();
+	}
+
+	public void definirServicoHabilitado(boolean habilitado) {
+		gravar(KEY_SERVICO_HABILITADO, String.valueOf(habilitado));
+	}
+
+	public void definirServicoHost(String host) {
+		gravar(KEY_SERVICO_HOST, host == null ? SERVICO_HOST_PADRAO : host.trim());
+	}
+
+	public void definirServicoPorta(String porta) {
+		gravar(KEY_SERVICO_PORTA, porta == null ? SERVICO_PORTA_PADRAO : porta.trim());
+	}
+
+	public void definirServicoHttps(boolean https) {
+		gravar(KEY_SERVICO_HTTPS, String.valueOf(https));
+	}
+
+	public void definirServicoToken(String token) {
+		gravar(KEY_SERVICO_TOKEN, token == null ? "" : token.trim());
+	}
+
+	public void definirServicoOrigens(String origens) {
+		gravar(KEY_SERVICO_ORIGENS, origens == null ? "" : origens.trim());
+	}
+
+	public void definirServicoCredencialRequisicao(boolean permitir) {
+		gravar(KEY_SERVICO_CREDENCIAL_REQUISICAO, String.valueOf(permitir));
+	}
+
+	public void definirServicoMaxUploadMb(String mb) {
+		gravar(KEY_SERVICO_MAX_UPLOAD_MB, mb == null ? SERVICO_MAX_UPLOAD_MB_PADRAO : mb.trim());
+	}
+
+	public void definirServicoTimeoutSegundos(String segundos) {
+		gravar(KEY_SERVICO_TIMEOUT_SEGUNDOS, segundos == null ? SERVICO_TIMEOUT_SEGUNDOS_PADRAO : segundos.trim());
+	}
+
+	public void definirServicoCertificado(String id, String alias) {
+		gravar(KEY_SERVICO_CERTIFICADO, id == null ? "" : id.trim());
+		gravar(KEY_SERVICO_CERTIFICADO_ALIAS, alias == null ? "" : alias.trim());
+	}
+
+	private void gravar(String key, String value) {
+		if (service != null) {
+			service.set(NAMESPACE, key, value);
+		}
+	}
+
 	public static List<SettingsField> fields() {
 		return List.of(
 				SettingsField.bool(KEY_DESCOBERTA_AUTOMATICA,
@@ -156,6 +268,28 @@ public final class CertificadoSettings {
 				SettingsField.text(KEY_CERTIFICADO_PADRAO,
 						"Certificado padrão (a1:<id>, a3:<id> ou windows-my; vazio = nenhum)", ""),
 				SettingsField.text(KEY_CERTIFICADO_PADRAO_ALIAS,
-						"Alias do certificado padrão (opcional quando houver apenas um)", ""));
+						"Alias do certificado padrão (opcional quando houver apenas um)", ""),
+				SettingsField.bool(KEY_SERVICO_HABILITADO,
+						"Serviço REST: iniciar automaticamente com o plugin", false),
+				SettingsField.text(KEY_SERVICO_HOST,
+						"Serviço REST: endereço de bind (padrão 127.0.0.1)", SERVICO_HOST_PADRAO),
+				SettingsField.text(KEY_SERVICO_PORTA,
+						"Serviço REST: porta HTTPS", SERVICO_PORTA_PADRAO),
+				SettingsField.bool(KEY_SERVICO_HTTPS,
+						"Serviço REST: exigir HTTPS (obrigatório fora do loopback)", true),
+				SettingsField.text(KEY_SERVICO_ORIGENS,
+						"Serviço REST: origens CORS permitidas (separadas por vírgula)", ""),
+				SettingsField.text(KEY_SERVICO_TOKEN,
+						"Serviço REST: token de API (X-API-Key; vazio = sem token)", ""),
+				SettingsField.bool(KEY_SERVICO_CREDENCIAL_REQUISICAO,
+						"Serviço REST: aceitar senha/PIN no header da requisição HTTPS", false),
+				SettingsField.text(KEY_SERVICO_MAX_UPLOAD_MB,
+						"Serviço REST: tamanho máximo de requisição (MB)", SERVICO_MAX_UPLOAD_MB_PADRAO),
+				SettingsField.text(KEY_SERVICO_TIMEOUT_SEGUNDOS,
+						"Serviço REST: timeout de operação (segundos)", SERVICO_TIMEOUT_SEGUNDOS_PADRAO),
+				SettingsField.text(KEY_SERVICO_CERTIFICADO,
+						"Serviço REST: certificado fixo (vazio = padrão/sessão)", ""),
+				SettingsField.text(KEY_SERVICO_CERTIFICADO_ALIAS,
+						"Serviço REST: alias do certificado fixo", ""));
 	}
 }

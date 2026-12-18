@@ -9,6 +9,7 @@ import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.dsg.nexusmod.certificado.assinatura.AssinaturaGeradaBytes;
 import com.dsg.nexusmod.certificado.assinatura.ResultadoOperacaoAssinatura;
 import com.dsg.nexusmod.certificado.assinatura.ValidacaoService;
 import com.dsg.nexusmod.certificado.certificado.A1Service;
@@ -50,14 +51,23 @@ public class CertificadoDigitalApiImpl implements CertificadoDigitalApi {
 
 	@Override
 	public ResultadoAssinatura assinar(byte[] conteudo, OpcoesAssinatura opcoes, ProvedorCredenciais credenciais) {
+		return assinarComBytes(conteudo, opcoes, credenciais).resultado();
+	}
+
+	/**
+	 * Assina o conteúdo e devolve também os bytes CMS (.p7m/.p7s), usados pelo
+	 * serviço REST e por consumidores internos que precisam do binário.
+	 */
+	public ResultadoOperacaoAssinatura assinarComBytes(byte[] conteudo, OpcoesAssinatura opcoes,
+			ProvedorCredenciais credenciais) {
 		String geradoEm = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
 		String nomeArquivo = opcoes == null ? null : opcoes.nomeArquivo();
 		ArquivoInfo arquivoInfo = conteudo == null ? null : Hashes.arquivoInfo(conteudo, nomeArquivo, null);
 		if (conteudo == null) {
-			return ResultadoAssinatura.erro(geradoEm, arquivoInfo, "Conteúdo a assinar não informado.");
+			return erroOperacao(geradoEm, arquivoInfo, "Conteúdo a assinar não informado.");
 		}
 		if (opcoes == null || opcoes.certificadoId() == null || opcoes.certificadoId().isBlank()) {
-			return ResultadoAssinatura.erro(geradoEm, arquivoInfo, "Identificador do certificado não informado.");
+			return erroOperacao(geradoEm, arquivoInfo, "Identificador do certificado não informado.");
 		}
 		try {
 			SelecaoCertificado selecao = resolverSelecao(opcoes, credenciais);
@@ -69,19 +79,24 @@ public class CertificadoDigitalApiImpl implements CertificadoDigitalApi {
 			}
 			char[] credencial = solicitarCredencial(selecao, credenciais);
 			if (precisaCredencial(selecao) && credencial == null) {
-				return ResultadoAssinatura.erro(geradoEm, arquivoInfo,
+				return erroOperacao(geradoEm, arquivoInfo,
 						"Operação cancelada: senha/PIN não informado.");
 			}
-			ResultadoOperacaoAssinatura operacao = manager.assinar(selecao, credencial, conteudo,
-					nomeArquivo, null, opcoes);
-			return operacao.resultado();
+			return manager.assinar(selecao, credencial, conteudo, nomeArquivo, null, opcoes);
 		} catch (CertificadoException e) {
 			log.warn("Falha ao assinar pela API: {}", e.getMessage());
-			return ResultadoAssinatura.erro(geradoEm, arquivoInfo, e.getMessage());
+			return erroOperacao(geradoEm, arquivoInfo, e.getMessage());
 		} catch (RuntimeException e) {
 			log.error("Erro inesperado ao assinar pela API", e);
-			return ResultadoAssinatura.erro(geradoEm, arquivoInfo, "Falha inesperada ao assinar o conteúdo.");
+			return erroOperacao(geradoEm, arquivoInfo, "Falha inesperada ao assinar o conteúdo.");
 		}
+	}
+
+	private static ResultadoOperacaoAssinatura erroOperacao(String geradoEm, ArquivoInfo arquivoInfo,
+			String mensagem) {
+		return new ResultadoOperacaoAssinatura(
+				ResultadoAssinatura.erro(geradoEm, arquivoInfo, mensagem),
+				List.<AssinaturaGeradaBytes>of());
 	}
 
 	@Override

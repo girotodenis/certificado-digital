@@ -4,7 +4,7 @@ Plugin PF4J do NexusMod para seleção e uso de certificados digitais A1/A3,
 gerenciamento de drivers PKCS#11 e assinatura/validação digital CMS/PKCS#7.
 
 - `plugin.id`: `certificado-digital`
-- `plugin.version`: `1.1.1`
+- `plugin.version`: `1.2.0`
 - Java 25
 - API do host: `com.dsg.nexusmod:nexusmod-api:1.0.0`
 
@@ -33,6 +33,16 @@ gerenciamento de drivers PKCS#11 e assinatura/validação digital CMS/PKCS#7.
     exibição do JSON de retorno e gravação dos arquivos;
   - **Validar assinatura**: validação de `.p7m` ou de arquivo original `.p7s`,
     com opcional validação de cadeia por truststore.
+- **Serviço REST local** (opcional, desativado por padrão): servidor HTTP(S)
+  embutido no plugin (`com.sun.net.httpserver`), com assinatura/validação de
+  arquivos, HTTPS com certificado autoassinado gerado ou importado, token
+  `X-API-Key` opcional, CORS configurável e limite de tamanho de requisição.
+  Detalhes e exemplos `curl` em [docs/servico-rest.md](docs/servico-rest.md).
+- **Tela "Serviço REST"** no menu do host: status e uptime, porta/bind,
+  controles **iniciar/parar/reiniciar**, troca do certificado HTTPS (gerar
+  autoassinado, importar `.p12/.pfx/.jks`, aplicar e exportar o certificado
+  público), token/CORS/limites, consumo de memória/CPU/threads da JVM
+  (compartilhada com o host) e últimas requisições (sem conteúdo/senha).
 - **Configurações globais**: seção "Certificado Digital" contribuída via
   `SettingsContributor`, persistida no namespace `certificado-digital` pelo
   `SettingsService` do host.
@@ -45,7 +55,7 @@ O build gera um JAR único e sombreado com BouncyCastle:
 
 ```bash
 mvn -B clean package
-# target/plugin-certificado-digital-1.1.1.jar
+# target/plugin-certificado-digital-1.2.0.jar
 ```
 
 Instale o JAR em **Configurações → Plugins** do NexusMod ou publique-o no
@@ -76,6 +86,12 @@ BouncyCastle.
    pode ser salvo.
 5. Na aba **Validar assinatura**, escolha assinatura anexada (`.p7m`) ou
    destacada (arquivo original + `.p7s`) e valide.
+6. Na tela **Serviço REST** (grupo **Certificado Digital**), inicie/parar/
+   reinicie o servidor, ajuste porta/bind e gerencie o certificado HTTPS. Para
+   assinar pelo REST, desbloqueie o certificado na tela **Certificado Digital**
+   (a credencial em memória é reutilizada) ou configure
+   `servico.credencial.requisicao=true` para envio excepcional da senha/PIN pelo
+   header HTTPS `X-Certificado-Credencial`.
 
 ### Formatos e JSON
 
@@ -93,6 +109,31 @@ BouncyCastle.
 - A verificação de confiança da cadeia só é executada quando
   `validacao.truststore` está preenchida (`null` = apenas verificação
   criptográfica/hashes/validade).
+
+## Serviço REST
+
+O serviço é embutido no plugin (sem dependências externas) e inicia parado por
+padrão. Ative-o pela tela **Serviço REST** ou com `servico.habilitado=true`.
+Por padrão escuta em `https://127.0.0.1:4568` (HTTPS obrigatório fora do
+loopback) e usa um certificado autoassinado gerado em
+`${app.home}/certificado-digital/https/` (gerenciável na tela).
+
+| Método | Rota | Auth | Descrição |
+| --- | --- | --- | --- |
+| GET | `/api/health` | não | `{"status":"UP","uptimeMs":...,"versao":"..."}` |
+| GET | `/api/servico` | token* | Status, uptime, porta, TLS, contadores e memória JVM |
+| GET | `/api/certificados` | token* | Certificados registrados (A1/A3/Windows-MY) e estado da sessão |
+| GET | `/api/certificados/atual` | token* | Dados públicos do certificado desbloqueado (`204` se não houver) |
+| POST | `/api/assinaturas/documento` | token* | Assina um arquivo (corpo binário ou multipart) em CMS `.p7m`/`.p7s` |
+| POST | `/api/assinaturas/documentos` | token* | Lote síncrono via multipart (múltiplos arquivos) |
+| POST | `/api/assinaturas/validacao` | token* | Valida `.p7m` ou original + `.p7s` |
+
+`*` token opcional: quando `servico.token` está vazio não há autenticação; com
+token, envie `X-API-Key` ou `Authorization: Bearer`. Operações de
+start/stop/restart e troca do certificado HTTPS ficam somente na tela do
+NexusMod (não são expostas por REST). Erros seguem
+`{"ok":false,"codigo":"...","erro":"..."}`; senha/PIN e corpo nunca são
+logados. Exemplos completos em [docs/servico-rest.md](docs/servico-rest.md).
 
 ## Configurações globais
 
@@ -200,8 +241,10 @@ src/main/java/com/dsg/nexusmod/certificado/
 ├── assinatura/    AssinaturaService e ValidacaoService
 ├── api/           contrato público e DTOs sem BouncyCastle/KeyStore
 ├── json/          JsonWriter
+├── servico/       servidor HTTP(S), certificado HTTPS, multipart e métricas
 └── ui/            controller, painéis Swing e diálogo de PIN
 docs/pkcs11.md     referência SunPKCS11
+docs/servico-rest.md  endpoints, segurança e exemplos curl
 scripts/gerar-site.py e .github/workflows/publicar-pages.yml
 ```
 
@@ -210,12 +253,12 @@ scripts/gerar-site.py e .github/workflows/publicar-pages.yml
 Copie/ajuste `src/main/resources/plugin.properties` e publique por tag SemVer:
 
 ```bash
-git tag v1.1.1
-git push origin v1.1.1
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 O workflow `publicar-pages.yml` valida `plugin.version`, executa
 `mvn -B -DskipTests package`, gera `site/` (`index.html`, `plugin.xml`,
-`SHA256SUMS.txt`, `releases/certificado-digital-1.1.1.jar`) e publica no GitHub
+`SHA256SUMS.txt`, `releases/certificado-digital-1.2.0.jar`) e publica no GitHub
 Pages. Registre `certificado-digital` no catálogo central do NexusMod apontando
 para `https://girotodenis.github.io/certificado-digital/`.

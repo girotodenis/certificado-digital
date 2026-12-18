@@ -27,7 +27,7 @@ class PluginDescriptorTest {
 		}
 		assertEquals("certificado-digital", props.getProperty("plugin.id"));
 		assertEquals("Certificado Digital", props.getProperty("plugin.name"));
-		assertEquals("1.1.1", props.getProperty("plugin.version"));
+		assertEquals("1.2.0", props.getProperty("plugin.version"));
 		assertEquals("com.dsg.nexusmod.certificado.CertificadoActivator", props.getProperty("plugin.class"));
 		Class<?> activator = Class.forName(props.getProperty("plugin.class"));
 		assertTrue(Plugin.class.isAssignableFrom(activator));

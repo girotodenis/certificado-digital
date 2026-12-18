@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 
 import com.dsg.nexusmod.certificado.api.CertificadoInfo;
 import com.dsg.nexusmod.certificado.api.OpcoesAssinatura;
@@ -24,6 +25,7 @@ public class CertificadoManager {
 	private final DriverService driverService;
 	private final CertificadoService certificadoService;
 	private final AssinaturaService assinaturaService;
+	private final ReentrantLock operacao = new ReentrantLock();
 
 	public CertificadoManager(A1Service a1Service, DriverService driverService,
 			CertificadoService certificadoService, AssinaturaService assinaturaService) {
@@ -37,15 +39,20 @@ public class CertificadoManager {
 		if (registro == null) {
 			throw new CertificadoException("Certificado A1 não informado.");
 		}
-		A1KeyStore keyStore = null;
+		operacao.lock();
 		try {
-			keyStore = a1Service.abrir(registro, senha);
-			return listar(keyStore, "a1:" + registro.id(), "A1");
-		} finally {
-			if (keyStore != null) {
-				keyStore.close();
+			A1KeyStore keyStore = null;
+			try {
+				keyStore = a1Service.abrir(registro, senha);
+				return listar(keyStore, "a1:" + registro.id(), "A1");
+			} finally {
+				if (keyStore != null) {
+					keyStore.close();
+				}
+				limpar(senha);
 			}
-			limpar(senha);
+		} finally {
+			operacao.unlock();
 		}
 	}
 
@@ -53,27 +60,37 @@ public class CertificadoManager {
 		if (driver == null) {
 			throw new CertificadoException("Driver PKCS#11 não informado.");
 		}
-		Pkcs11ConfigWriter.Configuracao configuracao = driverService.prepararConfiguracao(driver);
-		A3Pkcs11 keyStore = null;
+		operacao.lock();
 		try {
-			keyStore = new A3Pkcs11(configuracao.arquivo());
-			keyStore.load(pin);
-			return listar(keyStore, "a3:" + driver.id(), "A3");
-		} finally {
-			if (keyStore != null) {
-				keyStore.close();
+			Pkcs11ConfigWriter.Configuracao configuracao = driverService.prepararConfiguracao(driver);
+			A3Pkcs11 keyStore = null;
+			try {
+				keyStore = new A3Pkcs11(configuracao.arquivo());
+				keyStore.load(pin);
+				return listar(keyStore, "a3:" + driver.id(), "A3");
+			} finally {
+				if (keyStore != null) {
+					keyStore.close();
+				}
+				limpar(pin);
 			}
-			limpar(pin);
+		} finally {
+			operacao.unlock();
 		}
 	}
 
 	public List<CertificadoListado> listarWindowsMy() {
-		A3WindowsMY keyStore = new A3WindowsMY();
+		operacao.lock();
 		try {
-			keyStore.load(null);
-			return listar(keyStore, "windows-my", "A3");
+			A3WindowsMY keyStore = new A3WindowsMY();
+			try {
+				keyStore.load(null);
+				return listar(keyStore, "windows-my", "A3");
+			} finally {
+				keyStore.close();
+			}
 		} finally {
-			keyStore.close();
+			operacao.unlock();
 		}
 	}
 
@@ -89,6 +106,7 @@ public class CertificadoManager {
 
 	public ResultadoOperacaoAssinatura assinar(SelecaoCertificado selecao, char[] credencial, byte[] conteudo,
 			String nomeArquivo, Instant modificadoEm, OpcoesAssinatura opcoes) {
+		operacao.lock();
 		try {
 			if (selecao == null) {
 				throw new CertificadoException("Nenhum certificado selecionado.");
@@ -100,6 +118,7 @@ public class CertificadoManager {
 			};
 		} finally {
 			limpar(credencial);
+			operacao.unlock();
 		}
 	}
 

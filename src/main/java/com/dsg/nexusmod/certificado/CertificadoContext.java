@@ -21,6 +21,8 @@ import com.dsg.nexusmod.certificado.driver.DriverDiscovery;
 import com.dsg.nexusmod.certificado.driver.DriverRepository;
 import com.dsg.nexusmod.certificado.driver.DriverService;
 import com.dsg.nexusmod.certificado.driver.Pkcs11ConfigWriter;
+import com.dsg.nexusmod.certificado.servico.HttpsCertificadoService;
+import com.dsg.nexusmod.certificado.servico.ServicoRestServer;
 import com.dsg.nexusmod.certificado.settings.CertificadoSettings;
 import com.dsg.nexusmod.osgi.HostEnvironment;
 import com.dsg.nexusmod.osgi.PluginServices;
@@ -39,6 +41,7 @@ public final class CertificadoContext implements AutoCloseable {
 	private final Path pluginDir;
 	private final Path a1Dir;
 	private final Path pkcs11Dir;
+	private final Path httpsDir;
 	private final CertificadoSettings settings;
 	private final DriverRepository driverRepository;
 	private final A1Repository a1Repository;
@@ -52,6 +55,8 @@ public final class CertificadoContext implements AutoCloseable {
 	private final CertificadoManager certificadoManager;
 	private final SessaoCertificado sessaoCertificado;
 	private final CertificadoDigitalApiImpl api;
+	private final HttpsCertificadoService httpsCertificadoService;
+	private final ServicoRestServer servicoRest;
 	private final AtomicBoolean closed = new AtomicBoolean(false);
 
 	private CertificadoContext(PluginServices services) {
@@ -61,6 +66,7 @@ public final class CertificadoContext implements AutoCloseable {
 		this.pluginDir = appHome.resolve(CertificadoSettings.NAMESPACE);
 		this.a1Dir = pluginDir.resolve("a1");
 		this.pkcs11Dir = pluginDir.resolve("pkcs11");
+		this.httpsDir = pluginDir.resolve("https");
 		this.settings = new CertificadoSettings(services.settings());
 
 		CertificadoSchema.garantir(services.unitOfWork());
@@ -78,11 +84,17 @@ public final class CertificadoContext implements AutoCloseable {
 		this.sessaoCertificado = new SessaoCertificado(settings, a1Service, driverService, certificadoManager);
 		this.api = new CertificadoDigitalApiImpl(certificadoManager, a1Service, driverService,
 				settings, validacaoService, sessaoCertificado);
+		this.httpsCertificadoService = new HttpsCertificadoService(httpsDir);
+		this.servicoRest = new ServicoRestServer(settings, httpsCertificadoService, api,
+				sessaoCertificado, validacaoService);
 
 		try {
 			driverService.importarLegadoSeNecessario(appHome);
 		} catch (RuntimeException e) {
 			log.warn("Falha ao importar a configuração legada de drivers: {}", e.getMessage());
+		}
+		if (settings.isServicoHabilitado()) {
+			servicoRest.iniciarAssincrono();
 		}
 	}
 
@@ -107,6 +119,10 @@ public final class CertificadoContext implements AutoCloseable {
 
 	public Path getPkcs11Dir() {
 		return pkcs11Dir;
+	}
+
+	public Path getHttpsDir() {
+		return httpsDir;
 	}
 
 	public CertificadoSettings settings() {
@@ -159,6 +175,14 @@ public final class CertificadoContext implements AutoCloseable {
 
 	public CertificadoDigitalApiImpl api() {
 		return api;
+	}
+
+	public HttpsCertificadoService httpsCertificadoService() {
+		return httpsCertificadoService;
+	}
+
+	public ServicoRestServer servicoRest() {
+		return servicoRest;
 	}
 
 	public static CertificadoContext obterOuCriar(PluginServices services) {
@@ -215,6 +239,11 @@ public final class CertificadoContext implements AutoCloseable {
 	public void close() {
 		if (!closed.compareAndSet(false, true)) {
 			return;
+		}
+		try {
+			servicoRest.fechar();
+		} catch (RuntimeException e) {
+			log.warn("Falha ao parar o serviço REST no descarte do plugin: {}", e.getMessage());
 		}
 		sessaoCertificado.limparSessao();
 		pkcs11ConfigWriter.removerTodos();
