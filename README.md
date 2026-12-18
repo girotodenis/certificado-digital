@@ -63,9 +63,10 @@ BouncyCastle.
      padrão e selecione um certificado do token com o PIN;
    - no Windows, use "Usar Windows-MY" para certificados do repositório do
      sistema;
-   - com um certificado selecionado, use **Definir como padrão** para que ele
-     seja desbloqueado ao iniciar a aplicação e exibido no cabeçalho. O botão
-     **Remover padrão** limpa a configuração.
+   - ao selecionar um certificado, ele é definido automaticamente como padrão;
+     use **Definir como padrão** para alterar posteriormente ou **Remover
+     padrão** para limpar a configuração. Se não houver certificado padrão
+     explícito, o driver PKCS#11 padrão é usado como fallback na inicialização.
 3. Ao entrar novamente na aplicação com um certificado padrão definido, informe
    a senha (A1) ou o PIN (A3) uma única vez. O certificado desbloqueado passa a
    ser usado nas demais ações sem nova solicitação de senha.

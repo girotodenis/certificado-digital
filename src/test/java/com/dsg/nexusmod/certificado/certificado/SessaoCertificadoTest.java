@@ -133,6 +133,51 @@ class SessaoCertificadoTest {
 		}
 	}
 
+	@Test
+	void deveAtivarSelecaoAutenticadaComoPadraoSemReabrirCertificado() throws Exception {
+		CertificadoGerado gerado = CertificadoTestFactory.gerarCertificadoValido("TITULAR SELECAO", "12345678901");
+		Path arquivo = CertificadoTestFactory.gravarKeystore(tempDir.resolve("selecao.p12"), "PKCS12", gerado,
+				CertificadoTestFactory.SENHA);
+		try (TestPluginServices services = new TestPluginServices(tempDir)) {
+			CertificadoContext context = CertificadoContext.criar(services);
+			try {
+				A1Registro registro = context.a1Service().importar(arquivo, "Certificado Seleção");
+				SelecaoCertificado selecao = selecaoA1(context, registro);
+				context.sessaoCertificado().ativarSelecaoAutenticada(selecao,
+						CertificadoTestFactory.SENHA.clone());
+				assertTrue(context.sessaoCertificado().estaDesbloqueado());
+				assertEquals("a1:" + registro.id(), services.settingsConcrete().get(
+						CertificadoSettings.NAMESPACE, CertificadoSettings.KEY_CERTIFICADO_PADRAO, ""));
+				assertTrue(context.sessaoCertificado().ehPadrao(selecao));
+				assertNotNull(context.sessaoCertificado().credencialPara(selecao));
+			} finally {
+				context.close();
+			}
+		}
+	}
+
+	@Test
+	void deveDesligarFallbackDeDriverPadraoQuandoConfiguracaoForLimpaExplicitamente() throws Exception {
+		try (TestPluginServices services = new TestPluginServices(tempDir)) {
+			CertificadoContext context = CertificadoContext.criar(services);
+			try {
+				services.unitOfWorkConcrete().update(
+						"INSERT INTO certificado_driver (nome, library_path, padrao, origem, criado_em) "
+								+ "VALUES (?, ?, 1, 'MANUAL', ?)",
+						"Token teste", "/tmp/token-teste.so", "2026-12-18T00:00:00Z");
+				assertTrue(context.sessaoCertificado().temPadraoConfigurado());
+				assertTrue(context.sessaoCertificado().idPadrao().startsWith("a3:"));
+				assertTrue(context.sessaoCertificado().padraoDisponivel());
+				services.settingsConcrete().set(CertificadoSettings.NAMESPACE,
+						CertificadoSettings.KEY_CERTIFICADO_PADRAO, "");
+				assertFalse(context.sessaoCertificado().temPadraoConfigurado());
+				assertFalse(context.sessaoCertificado().padraoDisponivel());
+			} finally {
+				context.close();
+			}
+		}
+	}
+
 	private static SelecaoCertificado selecaoA1(CertificadoContext context, A1Registro registro) {
 		List<CertificadoListado> lista = context.certificadoManager().listarA1(registro,
 				CertificadoTestFactory.SENHA.clone());

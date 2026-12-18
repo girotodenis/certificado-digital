@@ -45,7 +45,7 @@ public class SessaoCertificado {
 	}
 
 	public String idPadrao() {
-		return settings.certificadoPadrao();
+		return idPadraoEfetivo();
 	}
 
 	public String aliasPadrao() {
@@ -53,11 +53,31 @@ public class SessaoCertificado {
 	}
 
 	public boolean temPadraoConfigurado() {
-		return !settings.certificadoPadrao().isBlank();
+		return !idPadraoEfetivo().isBlank();
+	}
+
+	private String idPadraoEfetivo() {
+		String id = settings.certificadoPadrao();
+		if (!id.isBlank()) {
+			return id;
+		}
+		if (settings.certificadoPadraoConfigurado()) {
+			return "";
+		}
+		try {
+			for (DriverA3 driver : driverService.todos()) {
+				if (driver.padrao()) {
+					return "a3:" + driver.id();
+				}
+			}
+		} catch (RuntimeException e) {
+			log.debug("Não foi possível resolver o driver PKCS#11 padrão: {}", e.getMessage());
+		}
+		return "";
 	}
 
 	public boolean padraoDisponivel() {
-		String id = settings.certificadoPadrao();
+		String id = idPadraoEfetivo();
 		if (id.isBlank()) {
 			return false;
 		}
@@ -86,7 +106,7 @@ public class SessaoCertificado {
 		if (selecao == null) {
 			return false;
 		}
-		String id = settings.certificadoPadrao();
+		String id = idPadraoEfetivo();
 		if (id.isBlank() || !id.equalsIgnoreCase(selecao.idApi())) {
 			return false;
 		}
@@ -149,6 +169,7 @@ public class SessaoCertificado {
 			CertificadoManager.limpar(copia);
 			throw e;
 		}
+		String idConfigurado = settings.certificadoPadrao();
 		String aliasConfigurado = settings.certificadoPadraoAlias();
 		synchronized (this) {
 			CertificadoManager.limpar(this.credencial);
@@ -157,8 +178,27 @@ public class SessaoCertificado {
 			this.selecao = novaSelecao;
 			this.desbloqueado = true;
 		}
-		if (aliasConfigurado.isBlank() && novaSelecao.alias() != null && !novaSelecao.alias().isBlank()) {
+		if (idConfigurado.isBlank()
+				|| (aliasConfigurado.isBlank() && novaSelecao.alias() != null && !novaSelecao.alias().isBlank())) {
 			settings.definirCertificadoPadrao(novaSelecao.idApi(), novaSelecao.alias());
+		}
+		notificar();
+	}
+
+	public void ativarSelecaoAutenticada(SelecaoCertificado selecionada, char[] credencialInformada) {
+		if (selecionada == null || selecionada.idApi() == null || selecionada.idApi().isBlank()) {
+			throw new CertificadoException("Selecione um certificado para ativar como padrão.");
+		}
+		if (selecionada.origem() != SelecaoCertificado.Origem.WINDOWS_MY && credencialInformada == null) {
+			throw new CertificadoException("Credencial do certificado não informada.");
+		}
+		settings.definirCertificadoPadrao(selecionada.idApi(), selecionada.alias());
+		char[] copia = credencialInformada == null ? null : credencialInformada.clone();
+		synchronized (this) {
+			limparCredencialLocked();
+			this.credencial = copia;
+			this.selecao = selecionada;
+			this.desbloqueado = true;
 		}
 		notificar();
 	}
@@ -253,7 +293,7 @@ public class SessaoCertificado {
 	}
 
 	private SelecaoCertificado autenticarPadrao(char[] credencialInformada) {
-		String id = settings.certificadoPadrao();
+		String id = idPadraoEfetivo();
 		if (id.isBlank()) {
 			throw new CertificadoException("Nenhum certificado padrão definido.");
 		}

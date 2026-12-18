@@ -1,6 +1,7 @@
 package com.dsg.nexusmod.certificado.settings;
 
 import java.util.List;
+import java.util.Map;
 
 import com.dsg.nexusmod.ui.SettingsField;
 import com.dsg.nexusmod.ui.SettingsService;
@@ -104,6 +105,14 @@ public final class CertificadoSettings {
 
 	public String certificadoPadraoAlias() {
 		return get(KEY_CERTIFICADO_PADRAO_ALIAS, "").trim();
+	}
+
+	public boolean certificadoPadraoConfigurado() {
+		if (service == null) {
+			return false;
+		}
+		Map<String, String> valores = service.getAll(NAMESPACE);
+		return valores != null && valores.containsKey(KEY_CERTIFICADO_PADRAO);
 	}
 
 	public void definirCertificadoPadrao(String id, String alias) {

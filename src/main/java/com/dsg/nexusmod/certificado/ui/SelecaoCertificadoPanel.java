@@ -326,11 +326,16 @@ public class SelecaoCertificadoPanel extends JPanel {
 			setStatus("Operação cancelada.");
 			return;
 		}
+		char[] paraListagem = senha.clone();
 		executar("Abrindo certificado A1...",
-				() -> context.certificadoManager().listarA1(registro, senha),
+				() -> context.certificadoManager().listarA1(registro, paraListagem),
 				lista -> escolherCertificadoListado("Selecionar certificado A1", lista,
 						item -> SelecaoCertificado.a1(registro, item.alias(), item.info()),
-						"Certificado A1 selecionado."));
+						"Certificado A1 selecionado e definido como padrão.", senha),
+				() -> {
+					Arrays.fill(senha, '\0');
+					Arrays.fill(paraListagem, '\0');
+				});
 	}
 
 	private void selecionarA3() {
@@ -345,11 +350,16 @@ public class SelecaoCertificadoPanel extends JPanel {
 			setStatus("Operação cancelada.");
 			return;
 		}
+		char[] paraListagem = pin.clone();
 		executar("Lendo certificados do token A3...",
-				() -> context.certificadoManager().listarA3(driver, pin),
+				() -> context.certificadoManager().listarA3(driver, paraListagem),
 				lista -> escolherCertificadoListado("Selecionar certificado A3", lista,
 						item -> SelecaoCertificado.pkcs11(driver, item.alias(), item.info()),
-						"Certificado A3 selecionado."));
+						"Certificado A3 selecionado e definido como padrão.", pin),
+				() -> {
+					Arrays.fill(pin, '\0');
+					Arrays.fill(paraListagem, '\0');
+				});
 	}
 
 	private char[] credencialParaAcesso(String idApi, String titulo, String mensagem) {
@@ -371,11 +381,12 @@ public class SelecaoCertificadoPanel extends JPanel {
 				() -> context.certificadoManager().listarWindowsMy(),
 				lista -> escolherCertificadoListado("Selecionar certificado do Windows", lista,
 						item -> SelecaoCertificado.windowsMy(item.alias(), item.info()),
-						"Certificado do Windows selecionado."));
+						"Certificado do Windows selecionado e definido como padrão.", null));
 	}
 
 	private void escolherCertificadoListado(String titulo, List<CertificadoListado> lista,
-			java.util.function.Function<CertificadoListado, SelecaoCertificado> criador, String mensagemSucesso) {
+			java.util.function.Function<CertificadoListado, SelecaoCertificado> criador, String mensagemSucesso,
+			char[] credencial) {
 		if (lista == null || lista.isEmpty()) {
 			falhar("Nenhum certificado com chave privada disponível foi encontrado no dispositivo.");
 			return;
@@ -389,7 +400,9 @@ public class SelecaoCertificadoPanel extends JPanel {
 				.filter(item -> Objects.equals(item.alias(), alias))
 				.findFirst()
 				.orElse(lista.get(0));
-		selecaoModel.set(criador.apply(escolhido));
+		SelecaoCertificado selecionada = criador.apply(escolhido);
+		selecaoModel.set(selecionada);
+		context.sessaoCertificado().ativarSelecaoAutenticada(selecionada, credencial);
 		setStatus(mensagemSucesso);
 		UiSupport.notificar(host, mensagemSucesso, TaskNotificationType.SUCCESS);
 	}
@@ -574,6 +587,11 @@ public class SelecaoCertificadoPanel extends JPanel {
 	}
 
 	private <T> void executar(String descricao, Callable<T> tarefa, Consumer<T> aoConcluir) {
+		executar(descricao, tarefa, aoConcluir, null);
+	}
+
+	private <T> void executar(String descricao, Callable<T> tarefa, Consumer<T> aoConcluir,
+			Runnable aoFinalizar) {
 		setStatus(descricao);
 		SwingWorker<T, Void> worker = new SwingWorker<>() {
 			@Override
@@ -585,16 +603,22 @@ public class SelecaoCertificadoPanel extends JPanel {
 			protected void done() {
 				workers.remove(this);
 				try {
-					aoConcluir.accept(get());
-				} catch (CancellationException e) {
-					setStatus("Operação cancelada.");
-				} catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-					setStatus("Operação interrompida.");
-				} catch (ExecutionException e) {
-					falhar(UiSupport.mensagemErro(e.getCause()));
-				} catch (RuntimeException e) {
-					falhar(UiSupport.mensagemErro(e));
+					try {
+						aoConcluir.accept(get());
+					} catch (CancellationException e) {
+						setStatus("Operação cancelada.");
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+						setStatus("Operação interrompida.");
+					} catch (ExecutionException e) {
+						falhar(UiSupport.mensagemErro(e.getCause()));
+					} catch (RuntimeException e) {
+						falhar(UiSupport.mensagemErro(e));
+					}
+				} finally {
+					if (aoFinalizar != null) {
+						aoFinalizar.run();
+					}
 				}
 			}
 		};
